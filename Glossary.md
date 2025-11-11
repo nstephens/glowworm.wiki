@@ -1,88 +1,76 @@
 # Glossary
 
-Technical terms and definitions used throughout Glowworm documentation.
+Definitions of technical terms used throughout Glowworm documentation.
 
 ---
 
 ## A
 
 **Album**  
-A collection of images grouped by theme, event, or date. Albums help organize your photo library before creating playlists. Images can belong to multiple albums. Deleting an album doesn't delete the images.
+A collection of images organized by theme, event, or date. Images can belong to multiple albums. Albums help organize your photo library before creating playlists.
 
 **API (Application Programming Interface)**  
-Programmatic access to Glowworm's functionality. Allows automation, integrations, and custom frontends. See: [API Reference](API-Reference)
+Interface for programmatic access to Glowworm. Allows automation, integrations, and custom applications to interact with the system.
 
-**API Endpoint**  
-A specific URL path that performs an action. Example: `/api/playlists` lists playlists, `/api/images/{id}` gets a specific image.
+**Alembic**  
+Database migration tool used by Glowworm. Manages schema changes and version upgrades. Run `alembic upgrade head` to apply pending migrations.
 
 **Aspect Ratio**  
-The proportional relationship between width and height. Common ratios:
-- 16:9 (landscape) - Most TVs
-- 9:16 (portrait) - Vertical displays
-- 4:3 (older displays)
-
-**Auto-Sort**  
-Automatic playlist ordering by EXIF date (chronological). Click "Auto-Sort" button to order images from oldest to newest based on date taken.
+Proportional relationship between width and height of an image or display. Common ratios: 16:9 (landscape), 9:16 (portrait), 4:3 (older displays).
 
 ---
 
 ## B
 
 **Backend**  
-The Python FastAPI server that handles API requests, database operations, and business logic. Runs on port 8001 (default). Separate from the frontend.
+Python FastAPI server that provides the API, handles image processing, manages database, and coordinates background tasks. Runs on port 8001 by default.
 
 **Blob**  
-Binary Large Object. The actual image file data stored in IndexedDB. Blobs are converted to blob URLs for display in the browser.
+Binary Large Object - the actual image data stored in IndexedDB. Allows browsers to store complete images locally for offline access.
 
 **Blob URL**  
-A temporary URL (blob:http://...) created from a Blob object. Allows cached images to be displayed without network requests. Cleaned up to prevent memory leaks.
+Temporary URL created from a Blob object (e.g., `blob:http://localhost/abc123`). Used to display cached images from IndexedDB in the browser.
 
 ---
 
 ## C
 
 **Cache**  
-Local storage of images for faster loading and offline capability. Glowworm uses IndexedDB for client-side caching on display devices.
-
-**Cache API**  
-Browser-native caching system. Glowworm uses this as a fallback to IndexedDB. Managed by the Service Worker.
+Local storage of images on display devices using IndexedDB. Enables instant loading (0ms), offline capability, and 99.9%+ reliability.
 
 **Cache-First**  
-A serving strategy where the system checks the cache before making network requests. If image is cached, serve from cache (instant). If not, fetch from network.
+Serving strategy where cached content is used first, falling back to network only if needed. Implemented via Service Worker.
 
 **Catch-Up Window**  
-The time period after a scheduled action's designated time during which the action will still execute if the server was offline. Default: 10 minutes. Prevents late/unwanted executions hours after scheduled time.
+Time period after a scheduled action where it will still execute if server was offline. Default: 10 minutes. Prevents missed actions due to downtime.
 
 **CEC (Consumer Electronics Control)**  
-HDMI standard that allows devices to control each other over HDMI cable. Enables power on/off and input switching from Raspberry Pi to TV. See: HDMI CEC.
+HDMI standard for device communication. Allows Raspberry Pi to control TV power and input switching over HDMI cable. Brand names: Anynet+ (Samsung), SimpLink (LG), BRAVIA Sync (Sony).
 
 **Celery**  
-Python task queue system for background processing. Handles thumbnail generation, variant creation, and schedule evaluation. Requires Redis as message broker.
+Distributed task queue for background processing. Handles thumbnail generation, schedule evaluation, and daemon commands in Glowworm.
 
 **Checksum**  
-A hash value (MD5) calculated from file content. Used to detect if image files have changed on the server. Different file content = different checksum. Used for cache invalidation.
-
-**Computed Sequence**  
-The optimized ordering and pairing structure for a playlist. Includes pairing information for landscape images. Used by Ken Burns Plus mode.
+MD5 hash of image file used for duplicate detection and cache invalidation. Changes when file content changes, enabling automatic cache updates.
 
 ---
 
 ## D
 
 **Daemon**  
-Background service that runs continuously on Raspberry Pi display devices. Enables HDMI CEC control (power, input switching) and remote management. Optional - Glowworm works without it.
+Background service that runs on Raspberry Pi display devices. Enables HDMI CEC control (power, input switching). Optional component.
 
-**Device Token**  
-A unique 4-character identifier for each display device (e.g., "9P9P"). Used for authentication and device-specific commands. Shown during registration and in admin panel.
+**Display Device**  
+Browser-based client that shows the slideshow. Can be Raspberry Pi, laptop, tablet, or any device with a modern browser.
 
 **Display Mode**  
-The visual animation style for slideshows. Options: Default, Ken Burns Plus, Soft Glow, Ambient Pulse, Dreamy Reveal, Stacked Reveal. Set per-playlist.
+Animation style for slideshow transitions. Options: Default, Ken Burns Plus, Soft Glow, Ambient Pulse, Dreamy Reveal, Stacked Reveal.
 
 **Display Time**  
-How long each image shows before transitioning to the next (in seconds). Configurable per-playlist (5-300 seconds). Default: 30 seconds.
+How long each image shows during slideshow, measured in seconds. Default: 30 seconds. Configurable per-playlist (5-300 seconds).
 
 **Docker**  
-Containerization platform used to package and run Glowworm. Includes all dependencies in isolated containers. Recommended installation method.
+Containerization platform used to package and deploy Glowworm. Simplifies installation and ensures consistent environments.
 
 **Docker Compose**  
 Tool for defining and running multi-container Docker applications. Glowworm uses 4 containers: frontend, backend, MySQL, Celery.
@@ -92,425 +80,397 @@ Tool for defining and running multi-container Docker applications. Glowworm uses
 ## E
 
 **EXIF (Exchangeable Image File Format)**  
-Metadata embedded in images by cameras. Includes date taken, camera model, exposure settings, GPS location. Extracted automatically on upload.
+Metadata embedded in image files by cameras. Includes: date taken, camera model, GPS location, exposure settings. Automatically extracted by Glowworm.
 
-**Expiration (TTL)**  
-Time-To-Live. Optional timestamp after which a cached image expires and is removed. Used for gradual cache rotation. Default: No expiration (cache forever).
+**Expiration / expiresAt**  
+Optional timestamp indicating when cached image should be removed. Part of TTL-based cache invalidation.
 
 ---
 
 ## F
 
 **Frontend**  
-The React web application (admin panel and display interface). Runs on port 3003 (default). Users interact with this, which communicates with the backend API.
+React-based web application providing admin interface and display client. Runs on port 3003 by default. Built with TypeScript, Vite, TailwindCSS.
 
 **FullPageOS**  
-A Raspberry Pi OS variant designed for kiosk displays. Pre-configured for fullscreen browser operation. Alternative to manual Raspberry Pi setup.
-
----
-
-## G
-
-**GPU (Graphics Processing Unit)**  
-Dedicated graphics hardware for rendering. Raspberry Pi has VideoCore GPU. Allocating more GPU memory (`gpu_mem=128`) improves slideshow performance.
+Raspberry Pi operating system designed for kiosk displays. Pre-configured Chromium in fullscreen mode. Alternative to standard Raspberry Pi OS.
 
 ---
 
 ## H
 
-**Hash (File Hash)**  
-A unique fingerprint calculated from file content (MD5 algorithm). Used for duplicate detection and cache invalidation. Same file = same hash. Different files = different hashes.
-
-**HDMI CEC**  
-See: CEC. The "CEC" part of the HDMI standard that enables device control over HDMI cables.
-
 **Heartbeat**  
-Periodic "I'm alive" messages sent over WebSocket connections (every 30 seconds). Keeps connection open and detects disconnections.
+Periodic ping sent over WebSocket to verify connection is alive. Default: every 30 seconds. Prevents stale connections.
+
+**HEIC (High Efficiency Image Container)**  
+Image format used by iPhones. Glowworm automatically converts HEIC to JPEG for universal compatibility.
 
 ---
 
 ## I
 
 **IndexedDB**  
-Browser-native database for storing large amounts of data locally. Glowworm uses it to cache images (10-12GB capacity on Pi). Survives page reloads and works offline.
-
-**Input (HDMI Input)**  
-The HDMI port on a TV. Example: HDMI 1, HDMI 2, HDMI 3. CEC can switch between inputs remotely.
-
----
-
-## J
-
-**JWT (JSON Web Token)**  
-Token-based authentication format. Used for API authentication in future versions. Currently uses session cookies.
+Browser-native database for storing large amounts of structured data. Used by Glowworm to cache images locally on display devices. Supports 10-12GB on Raspberry Pi.
 
 ---
 
 ## K
 
 **Ken Burns Effect**  
-Slow zoom and pan animation popularized by filmmaker Ken Burns. Creates sense of motion on static images. "Ken Burns Plus" in Glowworm adds dual-image split screen.
+Slow zoom and pan animation across images, popularized by documentary filmmaker Ken Burns. Creates dynamic, professional-looking slideshows.
 
-**Kiosk Mode**  
-Fullscreen browser mode with UI hidden (no address bar, tabs, etc.). Used on display devices for clean presentation. Chromium flag: `--kiosk`
+**Ken Burns Plus**  
+Glowworm's enhanced version with dual-image split screen support. Automatically pairs consecutive landscape images for side-by-side display with independent animations.
 
 ---
 
 ## L
 
-**Landscape**  
-Image orientation where width > height. Example: 1920×1080. Horizontal images. Common for most photos from cameras.
-
 **LRU (Least Recently Used)**  
-Cache eviction strategy. When cache is full, removes oldest/least-accessed items first to make room for new items.
+Eviction strategy for cache management. When storage quota is reached, least recently accessed images are removed first. Ensures most-used images stay cached.
 
 ---
 
 ## M
 
 **Manifest**  
-A lightweight list of image metadata (ID, URL, size, checksum) provided by backend. Used by display devices to know what images to cache. Much smaller than downloading all images (~10KB vs 380MB).
-
-**MD5 (Message Digest Algorithm 5)**  
-Hash algorithm that creates a unique 128-bit fingerprint from file content. Used for duplicate detection and cache invalidation. Different content = different MD5.
+Lightweight metadata list of images in a playlist. Includes: ID, URL, filename, file size, MIME type, checksum. Used by display devices to know what to cache (~10KB vs ~380MB of actual images).
 
 **MIME Type**  
-File format identifier. Examples: `image/jpeg`, `image/png`, `image/heic`. Used to validate downloaded content is actually an image (not an HTML error page).
+File format identifier (e.g., `image/jpeg`, `image/png`). Used to validate downloaded images are actually images (not error pages).
 
-**MPO (Multi Picture Object)**  
-File format for stereoscopic (3D) photos. Common on 3D cameras. Glowworm automatically converts MPO to JPEG for display.
-
----
-
-## O
-
-**Orientation**  
-Whether image is portrait (vertical) or landscape (horizontal). Detected from dimensions and EXIF data. Affects pairing behavior in Ken Burns Plus mode.
+**MPO (Multi-Picture Object)**  
+Stereoscopic/3D image format. Glowworm automatically converts to standard JPEG using first view.
 
 ---
 
 ## P
 
 **Pairing**  
-Displaying two landscape images side-by-side in split-screen. Automatic in Ken Burns Plus mode when consecutive landscape images detected. Visual indicators: green brackets `[ ]` in admin panel.
-
-**Perceptual Hashing**  
-Future feature: Detect visually similar images (not just identical files). Would catch near-duplicates, edited versions, etc.
+Automatic detection and grouping of consecutive landscape images for split-screen display. Used by Ken Burns Plus mode. Visual indicator: green brackets `[ ]` in admin panel.
 
 **Playlist**  
-An ordered collection of images for display in a slideshow. Includes display settings (mode, time, overlays). Assigned to display devices.
+Ordered collection of images for display. Can be manually sequenced or auto-sorted by EXIF date. Each playlist has settings for display time and mode.
 
-**Portrait**  
-Image orientation where height > width. Example: 1080×1920. Vertical images. Common for phone photos, portraits, vertical displays.
+**Polling**  
+Periodic checking for updates. Daemon polls backend every 30 seconds for pending commands. Alternative to WebSocket push notifications.
 
-**Preload / Prefetch**  
-Downloading images in advance before they're needed. Glowworm preloads entire playlists into IndexedDB cache for instant display.
+**Preload**  
+Downloading and caching images before they're needed. Glowworm preloads entire playlist on first load to ensure instant subsequent displays.
 
 **Priority**  
-Numeric value (1-10) used to resolve schedule conflicts. Higher number = higher priority. Schedule with priority 10 overrides schedule with priority 1.
+Numeric value (1-10) used to resolve schedule conflicts. Higher number wins when multiple schedules overlap. Example: Holiday schedule (priority 10) overrides daily schedule (priority 1).
 
 ---
 
 ## Q
 
-**Quota (Storage Quota)**  
-The maximum amount of storage allowed for IndexedDB. Varies by browser and OS. Typically 10-12GB on Raspberry Pi, 50GB+ on desktops.
+**Quota**  
+Storage limit for IndexedDB cache. Varies by browser and OS. Raspberry Pi typically has 10-12GB quota. Glowworm automatically manages quota with LRU eviction.
 
 ---
 
 ## R
 
 **Redis**  
-In-memory data store used as message broker for Celery. Handles background task queue. Runs in separate Docker container.
+In-memory data store used as message broker for Celery task queue. Handles background job distribution and result storage.
 
 **Resolution**  
-Display dimensions in pixels. Format: width×height. Examples: 1920×1080 (1080p), 3840×2160 (4K). Auto-detected by Glowworm.
-
-**REST (REpresentational State Transfer)**  
-API architecture style using standard HTTP methods (GET, POST, PUT, DELETE). Glowworm's API is RESTful.
+Display dimensions in pixels (width × height). Examples: 1920×1080 (1080p), 1080×1920 (portrait 2K), 3840×2160 (4K).
 
 ---
 
 ## S
 
 **Schedule**  
-Automated action that triggers at specific times. Two types:
-- Playlist schedule: Changes which playlist displays
-- Device action schedule: Controls display power/input
+Automated rule for changing playlists or controlling displays at specific times. Two types: recurring (daily pattern) and specific date (one-time or annual).
 
 **Sequence**  
-The custom order of images in a playlist. Can be manually arranged (drag-and-drop) or auto-sorted by EXIF date. Stored as array of image IDs.
+Custom order of images in a playlist. Can be manually arranged (drag-and-drop) or auto-generated (sorted by EXIF date).
 
 **Service Worker**  
-Background JavaScript script that intercepts network requests. Enables cache-first serving and offline capability. Registered automatically by Glowworm.
-
-**Session Cookie**  
-HTTP cookie that identifies authenticated user. Created on login, expires after 24 hours (default). Used for API authentication.
+Background script that runs in the browser. Intercepts network requests and implements cache-first serving for images. Enables offline capability.
 
 **Slug**  
 URL-friendly version of a name. Example: "Family Photos" → "family-photos". Used in URLs and identifiers.
 
 **Smart Endpoint**  
-`/api/images/{id}/smart` endpoint that returns device-optimized images. Automatically selects correct variant based on requesting device's resolution.
+API endpoint (`/api/images/{id}/smart`) that returns device-optimized images. Automatically selects appropriate resolution variant based on display device.
 
 **Split Screen**  
-Displaying two images side-by-side. Used in Ken Burns Plus mode for paired landscape images. Each image occupies half the screen (left/right).
+Display mode where two landscape images are shown side-by-side (50/50 split). Used by Ken Burns Plus mode for consecutive landscape pairs.
 
 ---
 
 ## T
 
 **Thumbnail**  
-Small preview image (400×400 pixels). Generated automatically on upload. Used in admin panel galleries for fast loading.
+Small preview image (400×400 pixels) generated automatically on upload. Used in admin panel galleries for fast browsing.
 
 **Token**  
-See: Device Token
+Unique identifier for display devices (e.g., "9P9P"). Used for authentication and command targeting. Generated during device registration.
 
-**TTL (Time-To-Live)**  
-How long data should be kept before expiration. Optional for cached images. Example: 7-day TTL = image auto-deleted from cache after 7 days.
-
----
-
-## U
-
-**Upload Directory**  
-Server directory where uploaded images are stored. Default: `uploads/`. Configurable via environment variable.
+**TTL (Time To Live)**  
+Expiration time for cached data. Optional feature in Glowworm's cache system for automatic cleanup of old images.
 
 ---
 
 ## V
 
 **Variant**  
-Resolution-specific optimized version of images or playlists. Examples:
-- Portrait 2K variant (1080×1920)
-- Landscape 1080p variant (1920×1080)
+Resolution-specific optimized version of a playlist or image. Glowworm generates variants for common resolutions (1080p, 2K, 4K) to improve performance and quality.
 
-Generated to improve performance and reduce bandwidth for specific display resolutions.
+**Examples:**
+- Portrait 2K variant: Optimized for 1080×1920 displays
+- Landscape 1080p variant: Optimized for 1920×1080 displays
+
+**Benefits:**
+- Smaller file sizes (faster loading)
+- Better quality (not upscaled/downscaled)
+- Bandwidth savings (~70% for 1080p vs 4K)
 
 ---
 
 ## W
 
 **WebSocket**  
-Protocol for real-time bidirectional communication between server and clients. Enables instant updates without polling. Used for:
-- Playlist updates
-- Device commands (refresh, cache clear)
-- Real-time status monitoring
+Persistent two-way communication channel between browser and server. Enables real-time updates without polling. Used for instant playlist changes, device commands, status updates.
+
+**WebSocket URL patterns:**
+- Display devices: `ws://SERVER:3003/api/ws/device`
+- Admin panel: `ws://SERVER:3003/api/ws/admin`
 
 ---
 
-## Technical Terms
+## Technical Acronyms
 
-### Backend Technologies
-
-**Alembic**  
-Database migration tool for Python/SQLAlchemy. Manages schema changes and upgrades. Commands: `alembic upgrade head`, `alembic downgrade -1`.
-
-**FastAPI**  
-Modern Python web framework for building APIs. Fast, automatic docs, type-safe. Glowworm's backend is built on FastAPI.
-
-**SQLAlchemy**  
-Python ORM (Object-Relational Mapping) for database access. Maps Python classes to database tables.
-
-**MySQL**  
-Relational database management system. Stores all Glowworm data (users, playlists, images metadata, schedules). Note: Image files stored on disk, not in database.
-
-**Uvicorn**  
-ASGI server that runs FastAPI. Handles HTTP requests and WebSocket connections.
-
----
-
-### Frontend Technologies
-
-**React**  
-JavaScript library for building user interfaces. Glowworm's frontend (admin panel and display interface) is built with React.
-
-**TypeScript**  
-Typed superset of JavaScript. Provides type safety and better developer experience. All Glowworm frontend code is TypeScript.
-
-**Vite**  
-Modern build tool for frontend development. Fast dev server, optimized production builds. Replaced older tools like Webpack.
-
-**TailwindCSS**  
-Utility-first CSS framework. Used for styling throughout Glowworm. Enables consistent, responsive design.
-
----
-
-### Infrastructure
-
-**Container**  
-Isolated environment for running applications. Glowworm uses 4 containers: frontend, backend, MySQL, Celery. Managed by Docker.
-
-**Volume (Docker Volume)**  
-Persistent storage for Docker containers. Data in volumes survives container restarts. Glowworm uses volumes for database (`data/mysql`) and images (`data/uploads`).
-
-**Network (Docker Network)**  
-Virtual network connecting Docker containers. Glowworm containers communicate via `glowworm-network`. Isolated from host network for security.
-
----
-
-### Display Concepts
-
-**DPR (Device Pixel Ratio)**  
-Ratio of physical pixels to CSS pixels. High-DPI displays have DPR > 1. Example: Retina displays have DPR of 2. Affects image quality and resolution detection.
-
-**Letterboxing**  
-Black bars on top/bottom of image when aspect ratio doesn't match display. Occurs when showing landscape images on portrait displays.
-
-**Pillarboxing**  
-Black bars on left/right of image when aspect ratio doesn't match display. Occurs when showing portrait images on landscape displays.
-
-**Viewport**  
-The visible area of the browser window. Display devices use fullscreen viewport. Resolution detection based on viewport size.
-
----
-
-## Acronyms
-
+**API** - Application Programming Interface  
+**CEC** - Consumer Electronics Control  
 **CORS** - Cross-Origin Resource Sharing  
-Security feature controlling which domains can access API. Configure via `CORS_ORIGINS` environment variable.
-
-**CSRF** - Cross-Site Request Forgery  
-Security attack prevented by CSRF tokens. Glowworm includes CSRF protection on state-changing operations.
-
-**HEIC** - High Efficiency Image Container  
-Image format used by iPhones. Glowworm automatically converts HEIC to JPEG for universal compatibility.
-
-**HTTPS** - HTTP Secure  
-Encrypted version of HTTP protocol. Required for production deployments. Enabled via reverse proxy with SSL certificates.
-
+**CPU** - Central Processing Unit  
+**DNS** - Domain Name System  
+**EXIF** - Exchangeable Image File Format  
+**GPU** - Graphics Processing Unit  
+**HDMI** - High-Definition Multimedia Interface  
+**HTTP** - Hypertext Transfer Protocol  
+**HTTPS** - HTTP Secure (encrypted)  
+**JSON** - JavaScript Object Notation  
+**JWT** - JSON Web Token  
 **LAN** - Local Area Network  
-Your home or office network. Glowworm devices should be on same LAN for best performance.
-
+**LRU** - Least Recently Used  
+**MD5** - Message Digest Algorithm 5 (hash function)  
+**MIME** - Multipurpose Internet Mail Extensions  
+**mDNS** - Multicast DNS  
 **NAS** - Network Attached Storage  
-Dedicated storage device on network. Can run Glowworm Docker containers. Popular brands: Synology, QNAP.
-
-**REST** - REpresentational State Transfer  
-API architectural style. Glowworm's API is RESTful (uses standard HTTP methods).
-
-**SSL** - Secure Sockets Layer  
-Encryption protocol for HTTPS. Technically TLS now, but SSL term still used. Certificates from Let's Encrypt (free).
-
-**TLS** - Transport Layer Security  
-Current encryption protocol (replaced SSL). Provides HTTPS. Same practical meaning as SSL.
-
-**VPN** - Virtual Private Network  
-Encrypted network connection. Recommended method for remote access to Glowworm. Options: WireGuard, Tailscale, OpenVPN.
-
----
-
-## Database Terms
-
-**Migration**  
-Database schema change script. Applied via Alembic to update database structure (add tables, columns, indexes). Versioned and tracked.
-
 **ORM** - Object-Relational Mapping  
-Technique for interacting with database using objects instead of SQL. SQLAlchemy is the ORM Glowworm uses.
-
-**Primary Key**  
-Unique identifier for database records. Example: Image ID, Playlist ID. Auto-incremented integers in Glowworm.
-
-**Schema**  
-Database structure definition. Tables, columns, relationships, constraints. Managed via Alembic migrations.
-
-**Transaction**  
-Atomic database operation. All changes succeed together or all fail (rollback). Ensures data consistency.
+**REST** - Representational State Transfer  
+**SQL** - Structured Query Language  
+**SSL** - Secure Sockets Layer  
+**TLS** - Transport Layer Security  
+**TTL** - Time To Live  
+**UUID** - Universally Unique Identifier  
+**VPN** - Virtual Private Network  
+**WSGI** - Web Server Gateway Interface  
 
 ---
 
-## Image Processing Terms
+## File Formats
 
-**Dominant Colors**  
-The main colors in an image. Extracted during processing. Future use: Color-based filtering, matching, theming.
+**JPEG/JPG** - Standard compressed image format. Universal support, good compression.
 
-**EXIF (Exchangeable Image File Format)**  
-Metadata embedded in images. Includes date, time, camera settings, GPS location. Extracted and displayed by Glowworm.
+**PNG** - Lossless image format. Supports transparency. Larger files than JPEG.
 
-**Format Conversion**  
-Transforming image from one format to another. Glowworm converts HEIC/MPO → JPEG for compatibility.
+**HEIC** - High Efficiency Image Container. iPhone default format. Auto-converted to JPEG by Glowworm.
 
-**Variant**  
-Resolution-specific version of an image optimized for particular display size. Smaller file size, faster loading, better quality for target resolution.
+**MPO** - Multi-Picture Object. Stereoscopic/3D images. Auto-converted to JPEG.
 
----
+**GIF** - Graphics Interchange Format. Supports animation (Glowworm shows first frame).
 
-## Scheduling Terms
+**WebP** - Modern image format from Google. Better compression than JPEG. Supported by most browsers.
 
-**Recurring Schedule**  
-Schedule that repeats daily based on day-of-week pattern. Example: Mon-Fri 9-5. Evaluates continuously.
-
-**Specific Date Schedule**  
-Schedule that triggers on a particular date. Can be one-time or recurring annually. Example: December 25 (annual).
-
-**Schedule Conflict**  
-When multiple schedules overlap in time. Resolved by priority (higher wins). Example: Regular schedule (priority 1) vs Holiday schedule (priority 10).
+**AVIF** - Next-generation image format. Excellent compression. Growing browser support.
 
 ---
 
 ## Network Terms
 
-**Dynamic DNS (DDNS)**  
-Service that tracks changing public IP addresses. Allows access via domain name even if IP changes. Providers: No-IP, DuckDNS, Cloudflare.
-
 **Reverse Proxy**  
-Server that forwards requests to backend servers. Provides SSL, clean URLs, load balancing. Examples: Nginx, Caddy, Nginx Proxy Manager.
+Server that sits in front of web servers and forwards requests. Provides SSL termination, load balancing, clean URLs. Example: Nginx Proxy Manager.
+
+**Port Forwarding**  
+Router configuration to forward external traffic to internal server. Enables remote access. Security risk if not properly configured.
 
 **Static IP**  
-IP address that doesn't change. Recommended for Glowworm server. Configure via DHCP reservation in router or system network settings.
+Fixed IP address that doesn't change. Recommended for Glowworm server for reliable display connectivity.
 
-**WebSocket**  
-Communication protocol for real-time bidirectional data transfer. Used for instant updates (playlist changes, device commands) without page refresh.
+**DHCP Reservation**  
+Router feature to assign same IP address to device every time. Effectively creates static IP without configuring device itself.
+
+**Firewall**  
+Security system that controls incoming/outgoing network traffic. Used to block unauthorized access to Glowworm server.
+
+---
+
+## Database Terms
+
+**Schema**  
+Structure of database (tables, columns, relationships). Glowworm schema includes: images, playlists, devices, schedules, users.
+
+**Migration**  
+Database schema change managed by Alembic. Allows upgrading database structure without losing data.
+
+**ORM (Object-Relational Mapping)**  
+Technique for accessing database using object-oriented code instead of SQL. Glowworm uses SQLAlchemy ORM.
+
+**Transaction**  
+Group of database operations that succeed or fail together. Ensures data consistency.
+
+**Index**  
+Database optimization structure for fast lookups. Glowworm indexes: image ID, playlist ID, device token, schedule dates.
+
+---
+
+## Display Terms
+
+**Kiosk Mode**  
+Fullscreen browser mode without UI elements (address bar, tabs, bookmarks). Used on display devices for immersive slideshow experience.
+
+**Pillarboxing**  
+Black bars on sides of display when showing portrait image on landscape screen.
+
+**Letterboxing**  
+Black bars on top/bottom of display when showing landscape image on portrait screen.
+
+**Device Pixel Ratio (DPR)**  
+Ratio between physical pixels and CSS pixels. High DPI displays have DPR > 1. Example: Retina displays have DPR = 2.
+
+**Viewport**  
+Visible area of web page in browser. Used to determine display resolution for variant selection.
 
 ---
 
 ## Storage Terms
 
-**IndexedDB**  
-Browser-native client-side database. Stores large amounts of data (10-12GB on Pi). Used for image caching. Persistent across page reloads.
-
-**LRU Eviction**  
-See: LRU (Least Recently Used). Cache management strategy that removes oldest items first when storage limit reached.
-
-**Object Store**  
-A key-value store within IndexedDB. Glowworm uses `cached_images` object store for image data.
-
 **Persistent Storage**  
-Data that survives app closure and device restart. IndexedDB requests persistent storage to avoid automatic eviction by browser.
+Data that survives browser restarts and system reboots. IndexedDB provides persistent storage for image cache.
 
 **Quota**  
-See: Quota (Storage Quota). Maximum storage allocation for browser data.
+Maximum storage allowed for web application. Browser-specific. Raspberry Pi: ~10-12GB for IndexedDB.
+
+**Object Store**  
+Table-like structure in IndexedDB. Glowworm uses `cached_images` object store within `glowworm_image_cache` database.
+
+**Compound Index**  
+Database index on multiple columns. Glowworm uses compound indexes for efficient queries (by_playlist, by_cached_at, etc.).
 
 ---
 
-## User Interface Terms
+## Security Terms
 
-**Admin Panel**  
-The web interface for managing Glowworm. Access at `http://SERVER:3003`. Used for uploading images, creating playlists, authorizing displays, scheduling.
+**Session**  
+Authenticated user's interaction with system. Maintained via session cookie. Expires after period of inactivity (default: 24 hours).
 
-**Dashboard**  
-The main landing page after login. Shows system overview, quick stats, shortcuts to common tasks.
+**Cookie**  
+Small piece of data stored in browser. Glowworm uses cookies for session authentication and device token storage.
 
-**Device Controls**  
-Section of Displays page for CEC commands (power, input switching). Only visible if daemon installed and connected.
+**CORS (Cross-Origin Resource Sharing)**  
+Security mechanism that controls which domains can access API. Configured in backend to allow frontend access.
 
-**Display View**  
-The `/display` URL path that shows the slideshow interface. Accessed by display devices (Raspberry Pi browsers, tablets, etc.).
+**SSL/TLS**  
+Encryption protocols for secure HTTPS communication. Required for production deployments with internet access.
+
+**Fail2Ban**  
+Intrusion prevention software that bans IPs after failed login attempts. Protects against brute-force attacks.
+
+---
+
+## Animation Terms
+
+**Transition**  
+Visual change between images. Can be simple fade, cross-fade, or complex animations depending on display mode.
+
+**Easing**  
+Animation speed curve (how it accelerates/decelerates). Examples: linear (constant speed), ease-in (starts slow), ease-out (ends slow).
+
+**CSS Transform**  
+GPU-accelerated CSS property for manipulating elements. Used for zoom/pan in Ken Burns effect. Better performance than animating position/size directly.
+
+**Opacity**  
+Transparency level (0 = invisible, 1 = fully visible). Used for fade transitions.
+
+**Z-Index**  
+Stacking order of overlapping elements. Higher z-index appears on top. Used in Stacked Reveal mode for layered effects.
+
+---
+
+## Common Abbreviations
+
+**Pi** - Raspberry Pi (single-board computer)
+
+**KB** - Kilobyte (1,000 bytes)  
+**MB** - Megabyte (1,000,000 bytes)  
+**GB** - Gigabyte (1,000,000,000 bytes)
+
+**ms** - Milliseconds (1/1000 second)
+
+**1080p** - 1920×1080 resolution (Full HD)  
+**2K** - 2560×1440 resolution (QHD)  
+**4K** - 3840×2160 resolution (Ultra HD)
+
+**CRUD** - Create, Read, Update, Delete (basic database operations)
+
+**CLI** - Command Line Interface
+
+**GUI** - Graphical User Interface
+
+**OS** - Operating System
+
+**RAM** - Random Access Memory
+
+**SSD** - Solid State Drive
+
+**HDD** - Hard Disk Drive
+
+**NAS** - Network Attached Storage
+
+**VM** - Virtual Machine
+
+---
+
+## Glowworm-Specific Terms
+
+**Computed Sequence**  
+Backend-generated pairing structure for playlists. Determines which images show together in split-screen mode. Auto-calculated from manual sequence.
+
+**Device Token**  
+4-character code identifying display devices. Example: "9P9P". Used for authentication and command targeting.
+
+**Smart Pairing**  
+Automatic detection and grouping of consecutive landscape images for dual-image split-screen display. Only in Ken Burns Plus mode.
+
+**Variant Type**  
+Classification of display resolution. Types: portrait_2k, portrait_4k, landscape_1080p, landscape_2k, custom.
+
+**Preload Manager**  
+Frontend service that orchestrates intelligent image downloading. Handles parallel downloads, rate limiting, retry logic, progress tracking.
+
+**Image Cache Service**  
+Frontend service managing IndexedDB operations. Provides API for storing, retrieving, and managing cached images.
+
+**Display Daemon Status**  
+Health indicator for daemon connection. Values: connected (green), warning (yellow), offline (red).
 
 ---
 
 ## Related Documentation
 
-**For more information on specific topics:**
+**For more details on specific terms:**
 
-- [Image Cache System](Image-Cache-System) - Cache terminology in depth
-- [Display Daemon](Display-Daemon-and-CEC-Control) - CEC and daemon terms
-- [Scheduler](Scheduler) - Scheduling terminology
-- [Hardware Requirements](Hardware-Requirements) - Hardware terminology
-- [Network & Remote Access](Network-and-Remote-Access) - Network terms
-- [API Reference](API-Reference) - API concepts
+- **Cache terms:** [Image Cache System](Image-Cache-System)
+- **CEC terms:** [Display Daemon](Display-Daemon-and-CEC-Control)
+- **Schedule terms:** [Scheduler](Scheduler)
+- **Display terms:** [Display Modes Guide](Display-Modes-Guide)
+- **Network terms:** [Network & Remote Access](Network-and-Remote-Access)
+- **API terms:** [API Reference](API-Reference)
 
----
-
-**Contributing:**  
-If you encounter a term not defined here, please open an issue on GitHub!
-
+**Still confused?** → [Troubleshooting & FAQ](Troubleshooting-and-FAQ)

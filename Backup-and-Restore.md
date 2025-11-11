@@ -1,6 +1,6 @@
 # Backup & Restore Guide
 
-Protect your images, playlists, and configuration.
+Protect your Glowworm data with proper backup procedures.
 
 ---
 
@@ -17,202 +17,181 @@ Protect your images, playlists, and configuration.
 
 ## What to Backup
 
-### Critical Data (Must Backup)
+### Critical Data
 
-**1. Database**
-- Contains: Playlists, schedules, users, device authorizations, image metadata
-- Size: ~100MB + 10KB per image
-- Location (Docker): `data/mysql/`
-- **Critical!** Loss means losing all organizational structure
+**1. Database (Essential)**
+- User accounts and passwords
+- Playlists and sequences
+- Display device registrations
+- Schedules (playlist + device actions)
+- Album organization
+- Image metadata (not the files themselves)
 
-**2. Uploaded Images**
-- Contains: Original image files
-- Size: Variable (2-5MB per image typical)
-- Location (Docker): `data/uploads/`
-- **Critical!** Loss means losing actual photos
+**Size:** Typically 50MB - 500MB depending on image count
+
+**Location (Docker):** `data/mysql/` volume
 
 ---
 
-### Important Data (Should Backup)
+**2. Uploaded Images (Essential)**
+- Original photo files
+- The actual photos you've uploaded
+- Cannot be regenerated if lost!
 
-**3. Configuration**
-- `.env` file - Environment variables and passwords
+**Size:** Highly variable (5GB - 500GB+)
+
+**Location (Docker):** `data/uploads/` volume
+
+---
+
+**3. Configuration Files (Important)**
+- `.env` - Environment variables, passwords
 - `docker-compose.yml` - Container configuration
-- `/etc/glowworm/daemon.conf` - Daemon config (if installed)
+- Custom configurations (if any)
 
-**4. Custom Modifications**
-- Modified frontend code (if customized)
-- Custom display modes (if created)
-- Integration scripts (if written)
+**Size:** <1MB
+
+**Location:** Root directory
 
 ---
 
-### Optional Data (Nice to Have)
+### Auto-Generated Data (Optional)
 
-**5. Logs**
-- System logs and error logs
-- Useful for troubleshooting
-- Can be regenerated
+**Can be regenerated, backup not critical:**
 
-**6. Cache Data**
-- IndexedDB on display devices
-- Can be regenerated from server
-- Not worth backing up
+- Thumbnails (regenerate from originals)
+- Variants (regenerate from originals)
+- Cache data (re-downloads from server)
+- Logs (historical only)
+
+**If storage limited:** Skip these, backup only critical data above.
 
 ---
 
 ## Backup Methods
 
-### Database Backup
+### Method 1: Database Backup (Essential)
 
-#### Method 1: mysqldump (Recommended)
+**MySQL dump:**
 
-**Create backup:**
 ```bash
-# One-time backup
-docker compose exec mysql mysqldump -u root -p glowworm > backup-$(date +%Y%m%d-%H%M%S).sql
+# Backup to file
+docker compose exec mysql mysqldump \
+  -u root \
+  -p \
+  glowworm > backup-$(date +%Y%m%d).sql
 
-# Enter MySQL root password when prompted
+# Prompted for password (from .env MYSQL_ROOT_PASSWORD)
 ```
 
-**Result:** SQL file containing complete database
-
-**Backup size:** 10-500MB depending on number of images
-
----
-
-**Backup specific tables only:**
+**Compressed backup:**
 ```bash
-# Backup just playlists and schedules
-docker compose exec mysql mysqldump -u root -p glowworm playlists scheduled_actions > playlists-backup.sql
+docker compose exec mysql mysqldump \
+  -u root \
+  -p \
+  glowworm | gzip > backup-$(date +%Y%m%d).sql.gz
 ```
 
----
-
-**Compressed backup (saves space):**
+**Specific tables only:**
 ```bash
-docker compose exec mysql mysqldump -u root -p glowworm | gzip > backup-$(date +%Y%m%d).sql.gz
-```
-
-**Saves ~70-80% space!**
-
----
-
-#### Method 2: Docker Volume Backup
-
-**Backup entire MySQL data directory:**
-
-```bash
-# Stop MySQL container first (important!)
-docker compose stop mysql
-
-# Create backup
-sudo tar -czf mysql-backup-$(date +%Y%m%d).tar.gz -C data/mysql .
-
-# Restart MySQL
-docker compose start mysql
-```
-
-**Pros:**
-- Complete backup (includes all databases, users, settings)
-- Exact replica of MySQL state
-
-**Cons:**
-- Must stop MySQL first
-- Larger file size
-- Less portable than SQL dumps
-
----
-
-### Image Files Backup
-
-#### Method 1: Copy with rsync (Recommended)
-
-**Initial backup:**
-```bash
-rsync -av --progress data/uploads/ ~/glowworm-image-backup/
-```
-
-**Incremental backup (faster):**
-```bash
-rsync -av --progress --delete data/uploads/ ~/glowworm-image-backup/
-```
-
-**Pros:**
-- Only copies changed files
-- Very fast after initial backup
-- Preserves permissions and timestamps
-- `--delete` removes files from backup if deleted from source
-
----
-
-**Backup to external drive:**
-```bash
-# Mount external drive
-sudo mkdir /mnt/backup
-sudo mount /dev/sda1 /mnt/backup
-
-# Backup images
-rsync -av data/uploads/ /mnt/backup/glowworm-images/
-
-# Unmount when done
-sudo umount /mnt/backup
+docker compose exec mysql mysqldump \
+  -u root \
+  -p \
+  glowworm \
+  playlists \
+  scheduled_playlists \
+  scheduled_actions > backup-schedules-$(date +%Y%m%d).sql
 ```
 
 ---
 
-**Backup over network (to NAS):**
+### Method 2: Image Files Backup
+
+**Copy to external drive:**
+
 ```bash
-# Backup to network share via rsync
-rsync -av data/uploads/ user@nas.local:/volume1/backups/glowworm-images/
+# Simple copy
+cp -r data/uploads ~/glowworm-backup-$(date +%Y%m%d)
+
+# With rsync (faster, incremental)
+rsync -av --progress data/uploads/ /mnt/backup/glowworm-uploads/
+
+# To network location
+rsync -av data/uploads/ user@nas:/volume1/backups/glowworm/
+```
+
+**Compressed archive:**
+```bash
+tar -czf glowworm-images-$(date +%Y%m%d).tar.gz data/uploads/
 ```
 
 ---
 
-#### Method 2: tar Archive
+### Method 3: Docker Volume Backup
 
-**Create compressed archive:**
+**Backup entire Docker volumes:**
+
 ```bash
-tar -czf images-backup-$(date +%Y%m%d).tar.gz data/uploads/
+# Stop containers (ensures consistency)
+docker compose down
+
+# Backup MySQL volume
+docker run --rm \
+  -v glowworm_mysql-data:/data \
+  -v $(pwd):/backup \
+  alpine tar czf /backup/mysql-backup-$(date +%Y%m%d).tar.gz /data
+
+# Backup uploads volume
+docker run --rm \
+  -v glowworm_uploads-data:/data \
+  -v $(pwd):/backup \
+  alpine tar czf /backup/uploads-backup-$(date +%Y%m%d).tar.gz /data
+
+# Restart containers
+docker compose up -d
 ```
-
-**Pros:**
-- Single file (easy to transfer)
-- Compressed (saves space)
-
-**Cons:**
-- Slower than rsync
-- Full backup every time (no incremental)
-- Must extract entire archive to restore single file
 
 ---
 
-### Configuration Backup
+### Method 4: Complete System Backup
 
-**Backup all config files:**
+**Everything in one archive:**
 
 ```bash
 # Create backup directory
-mkdir ~/glowworm-config-backup
+mkdir -p ~/glowworm-full-backup-$(date +%Y%m%d)
+cd ~/glowworm-full-backup-$(date +%Y%m%d)
 
-# Copy files
-cp .env ~/glowworm-config-backup/
-cp docker-compose.yml ~/glowworm-config-backup/
+# Backup database
+docker compose exec mysql mysqldump -u root -p glowworm > database.sql
 
-# If daemon installed
-sudo cp /etc/glowworm/daemon.conf ~/glowworm-config-backup/
+# Backup configuration
+cp /home/nick/websites/glowworm/.env env.backup
+cp /home/nick/websites/glowworm/docker-compose.yml docker-compose.backup.yml
 
-# Create archive
-tar -czf glowworm-config-$(date +%Y%m%d).tar.gz ~/glowworm-config-backup/
+# Backup images (create separate archive - large!)
+tar -czf images.tar.gz -C /home/nick/websites/glowworm data/uploads/
+
+# Create manifest
+cat > manifest.txt << EOF
+Glowworm Backup
+Date: $(date)
+Database: database.sql
+Images: images.tar.gz
+Config: env.backup, docker-compose.backup.yml
+EOF
+
+cd ..
+
+# Optional: Create final compressed archive (if space permits)
+tar -czf glowworm-full-backup-$(date +%Y%m%d).tar.gz glowworm-full-backup-$(date +%Y%m%d)/
 ```
-
-**Store securely!** Contains passwords and secrets.
 
 ---
 
 ## Automated Backups
 
-### Daily Automated Database Backup
+### Cron Job for Daily Backups
 
 **Create backup script:**
 
@@ -225,22 +204,32 @@ nano ~/backup-glowworm.sh
 #!/bin/bash
 
 # Configuration
-BACKUP_DIR="/home/user/glowworm-backups"
+BACKUP_DIR="/mnt/backup/glowworm"
 RETENTION_DAYS=30
-MYSQL_ROOT_PASSWORD="your-mysql-root-password"
+DATE=$(date +%Y%m%d)
 
 # Create backup directory
-mkdir -p "$BACKUP_DIR/database"
+mkdir -p "$BACKUP_DIR"
 
-# Backup database
-cd /home/user/glowworm  # Or your Glowworm directory
-docker compose exec -T mysql mysqldump -u root -p"$MYSQL_ROOT_PASSWORD" glowworm | \
-  gzip > "$BACKUP_DIR/database/glowworm-$(date +%Y%m%d-%H%M%S).sql.gz"
+# Database backup
+docker compose -f /home/nick/websites/glowworm/docker-compose.yml \
+  exec -T mysql mysqldump -u root -p"$MYSQL_ROOT_PASSWORD" glowworm \
+  | gzip > "$BACKUP_DIR/database-$DATE.sql.gz"
 
-# Remove backups older than retention period
-find "$BACKUP_DIR/database" -name "glowworm-*.sql.gz" -mtime +$RETENTION_DAYS -delete
+# Images backup (incremental with rsync)
+rsync -a --delete \
+  /home/nick/websites/glowworm/data/uploads/ \
+  "$BACKUP_DIR/uploads-latest/"
 
-echo "Backup completed: $(date)"
+# Configuration backup
+cp /home/nick/websites/glowworm/.env "$BACKUP_DIR/env-$DATE.backup"
+
+# Delete old backups
+find "$BACKUP_DIR" -name "database-*.sql.gz" -mtime +$RETENTION_DAYS -delete
+find "$BACKUP_DIR" -name "env-*.backup" -mtime +$RETENTION_DAYS -delete
+
+# Log completion
+echo "$(date): Backup completed successfully" >> "$BACKUP_DIR/backup.log"
 ```
 
 **Make executable:**
@@ -248,90 +237,42 @@ echo "Backup completed: $(date)"
 chmod +x ~/backup-glowworm.sh
 ```
 
-**Test:**
-```bash
-~/backup-glowworm.sh
-```
-
----
-
-**Schedule with cron:**
-
+**Add to crontab:**
 ```bash
 crontab -e
 ```
 
 **Add line:**
-```cron
-# Daily backup at 3 AM
-0 3 * * * /home/user/backup-glowworm.sh >> /home/user/backup.log 2>&1
-```
-
-**Verify:**
 ```bash
-crontab -l
-```
-
----
-
-### Weekly Image Backup
-
-**Create image backup script:**
-
-```bash
-nano ~/backup-images.sh
-```
-
-**Content:**
-```bash
-#!/bin/bash
-
-BACKUP_DIR="/mnt/external-drive/glowworm-images"
-SOURCE_DIR="/home/user/glowworm/data/uploads"
-
-# Incremental backup with rsync
-rsync -av --delete "$SOURCE_DIR/" "$BACKUP_DIR/"
-
-echo "Image backup completed: $(date)"
-```
-
-**Schedule weekly:**
-```cron
-# Sunday at 2 AM
-0 2 * * 0 /home/user/backup-images.sh >> /home/user/backup-images.log 2>&1
+# Backup Glowworm daily at 3 AM
+0 3 * * * /home/nick/backup-glowworm.sh
 ```
 
 ---
 
 ### Backup to Cloud Storage
 
-**Example: Rclone to Google Drive**
+**Using rclone (Google Drive, Dropbox, S3, etc.):**
 
-**Install rclone:**
 ```bash
+# Install rclone
 curl https://rclone.org/install.sh | sudo bash
-```
 
-**Configure:**
-```bash
+# Configure remote
 rclone config
-# Follow prompts to add Google Drive
+# Follow prompts to add Google Drive, Dropbox, etc.
+
+# Sync to cloud
+rclone sync /mnt/backup/glowworm remote:glowworm-backups/
+
+# Add to backup script
+# rclone sync "$BACKUP_DIR" remote:glowworm-backups/
 ```
 
-**Backup script:**
-```bash
-#!/bin/bash
-
-# Backup database
-docker compose exec mysql mysqldump -u root -p glowworm | \
-  gzip | \
-  rclone rcat gdrive:glowworm-backups/database-$(date +%Y%m%d).sql.gz
-
-# Backup images (sync)
-rclone sync data/uploads/ gdrive:glowworm-backups/images/
-
-echo "Cloud backup completed: $(date)"
-```
+**Benefits:**
+- Off-site backup (fire/theft protection)
+- Automatic versioning
+- Accessible from anywhere
 
 ---
 
@@ -339,97 +280,88 @@ echo "Cloud backup completed: $(date)"
 
 ### Restore Database
 
-#### From mysqldump File
+**From SQL dump:**
 
-**1. Stop backend (prevent writes during restore):**
 ```bash
+# Stop backend and celery (prevents conflicts)
 docker compose stop backend celery
-```
 
-**2. Restore database:**
-```bash
-# If backup is compressed
+# Restore database
+docker compose exec -T mysql mysql -u root -p glowworm < backup-20251110.sql
+# Or from gzip:
 gunzip < backup-20251110.sql.gz | docker compose exec -T mysql mysql -u root -p glowworm
 
-# If backup is plain SQL
-docker compose exec -T mysql mysql -u root -p glowworm < backup-20251110.sql
-```
-
-**Enter MySQL root password when prompted**
-
-**3. Restart services:**
-```bash
+# Restart services
 docker compose start backend celery
-```
 
-**4. Verify:**
-```bash
-# Check image count
-docker compose exec mysql mysql -u root -p glowworm -e "SELECT COUNT(*) FROM images;"
-
-# Check playlist count
-docker compose exec mysql mysql -u root -p glowworm -e "SELECT COUNT(*) FROM playlists;"
+# Verify
+docker compose logs backend | grep "Application startup complete"
 ```
 
 ---
 
-#### From Docker Volume Backup
+**Complete database replacement:**
 
-**1. Stop all containers:**
 ```bash
+# Stop all containers
 docker compose down
-```
 
-**2. Remove current MySQL data:**
-```bash
-sudo rm -rf data/mysql/*
-```
+# Remove old database volume
+docker volume rm glowworm_mysql-data
 
-**3. Extract backup:**
-```bash
-sudo tar -xzf mysql-backup-20251110.tar.gz -C data/mysql/
-```
+# Restart (creates new empty volume)
+docker compose up -d mysql
 
-**4. Fix permissions:**
-```bash
-sudo chown -R 999:999 data/mysql/
-```
+# Wait for MySQL to initialize (30 seconds)
+sleep 30
 
-**5. Start containers:**
-```bash
+# Restore backup
+docker compose exec -T mysql mysql -u root -p glowworm < backup-20251110.sql
+
+# Start remaining services
 docker compose up -d
+
+# Verify data
+docker compose exec mysql mysql -u root -p glowworm -e "SELECT COUNT(*) FROM images;"
 ```
 
 ---
 
 ### Restore Images
 
-#### From rsync Backup
+**From directory copy:**
 
-**Incremental restore (sync):**
 ```bash
-rsync -av ~/glowworm-image-backup/ data/uploads/
-```
+# Stop backend (prevents concurrent access)
+docker compose stop backend
 
-**Fix permissions:**
-```bash
-sudo chown -R 1000:1000 data/uploads/
+# Remove old images
+rm -rf data/uploads/*
+
+# Restore from backup
+cp -r ~/glowworm-backup-20251110/uploads/* data/uploads/
+
+# Fix permissions
+sudo chown -R 1000:1000 data/uploads
+
+# Restart backend
+docker compose start backend
 ```
 
 ---
 
-#### From tar Archive
+**From archive:**
 
-**Extract archive:**
 ```bash
-# Remove current images (if fresh install)
-rm -rf data/uploads/*
+docker compose stop backend
 
-# Extract backup
-tar -xzf images-backup-20251110.tar.gz -C .
+# Extract archive
+tar -xzf glowworm-images-20251110.tar.gz -C data/
 
 # Fix permissions
-sudo chown -R 1000:1000 data/uploads/
+sudo chown -R 1000:1000 data/uploads
+
+docker compose start backend
 ```
 
 ---
@@ -437,125 +369,192 @@ sudo chown -R 1000:1000 data/uploads/
 ### Restore Configuration
 
 **Restore .env:**
+
 ```bash
-cp ~/glowworm-config-backup/.env .
+# Stop containers
+docker compose down
+
+# Restore .env
+cp env.backup-20251110 .env
+
+# Verify passwords and URLs correct
+nano .env
+
+# Restart with restored config
+docker compose up -d
 ```
 
-**Important:** Verify passwords match database state!
+---
 
-**Restart containers:**
+### Full System Restore
+
+**Complete restoration from backup:**
+
 ```bash
-docker compose down
+# 1. Stop existing installation (if any)
+docker compose down -v  # -v removes volumes too
+
+# 2. Restore configuration
+cp backup/env.backup .env
+cp backup/docker-compose.backup.yml docker-compose.yml
+
+# 3. Create data directories
+mkdir -p data/mysql data/uploads
+
+# 4. Restore images
+tar -xzf backup/images.tar.gz
+
+# 5. Fix permissions
+sudo chown -R 1000:1000 data/uploads
+
+# 6. Start containers
 docker compose up -d
+
+# 7. Wait for MySQL (1 minute)
+sleep 60
+
+# 8. Restore database
+docker compose exec -T mysql mysql -u root -p glowworm < backup/database.sql
+
+# 9. Restart backend to pick up restored data
+docker compose restart backend celery
+
+# 10. Verify
+# Access http://localhost:3003
+# Check images appear
+# Check playlists exist
+# Check displays registered
 ```
 
 ---
 
 ## Disaster Recovery
 
-### Complete System Loss
+### Scenario 1: Database Corruption
 
-**Scenario:** Server died, hard drive failed, need to rebuild from scratch.
+**Symptoms:**
+- Cannot access admin panel
+- Database errors in logs
+- "Table doesn't exist" errors
 
-**Recovery steps:**
+**Recovery:**
 
-**1. Install Docker on new/rebuilt system**
 ```bash
-# Follow Docker installation guide for your OS
+# 1. Stop backend
+docker compose stop backend celery
+
+# 2. Restore last good backup
+docker compose exec -T mysql mysql -u root -p glowworm < backup-last-good.sql
+
+# 3. Restart
+docker compose start backend celery
+
+# 4. If still corrupted, try older backup
+# Keep going back until you find working backup
 ```
-
-**2. Clone Glowworm**
-```bash
-git clone https://github.com/nstephens/glowworm.git
-cd glowworm
-```
-
-**3. Restore configuration**
-```bash
-# Copy backed-up .env file
-cp ~/backups/.env .
-
-# Or create new .env and edit manually
-curl -O https://raw.githubusercontent.com/nstephens/glowworm/main/docker/env.example
-mv env.example .env
-nano .env  # Set passwords from backup
-```
-
-**4. Create data directories**
-```bash
-mkdir -p data/mysql data/uploads
-```
-
-**5. Restore MySQL data (Option A: Volume restore)**
-```bash
-# Extract MySQL data backup
-sudo tar -xzf ~/backups/mysql-backup.tar.gz -C data/mysql/
-sudo chown -R 999:999 data/mysql/
-```
-
-**5. Or start fresh and restore database (Option B: SQL restore)**
-```bash
-# Start containers
-docker compose up -d
-
-# Wait for MySQL initialization
-sleep 30
-
-# Restore database
-gunzip < ~/backups/backup.sql.gz | docker compose exec -T mysql mysql -u root -p glowworm
-```
-
-**6. Restore images**
-```bash
-rsync -av ~/backups/glowworm-images/ data/uploads/
-sudo chown -R 1000:1000 data/uploads/
-```
-
-**7. Start/Restart containers**
-```bash
-docker compose down
-docker compose up -d
-```
-
-**8. Verify**
-```bash
-# Check containers running
-docker compose ps
-
-# Access web interface
-curl http://localhost:3003
-
-# Check image count
-docker compose exec mysql mysql -u root -p glowworm -e "SELECT COUNT(*) FROM images;"
-```
-
-**9. Test functionality**
-- Login to admin panel
-- Verify playlists appear
-- Verify images load
-- Test display device
-- Check schedules
-
-**Recovery time:** 30-60 minutes (depending on data size)
 
 ---
 
-### Partial Restore
+### Scenario 2: Image Files Lost
 
-**Restore only playlists:**
+**Symptoms:**
+- 404 errors for images
+- Blank thumbnails in admin panel
+- Images missing from disk
+
+**Recovery:**
+
 ```bash
-# Extract playlists table from backup
-docker compose exec -T mysql mysql -u root -p glowworm --execute="DELETE FROM playlists;"
+# 1. Restore images from backup
+rsync -av /mnt/backup/uploads/ data/uploads/
 
-# Restore
-docker compose exec -T mysql mysql -u root -p glowworm < playlists-backup.sql
+# 2. Fix permissions
+sudo chown -R 1000:1000 data/uploads
+
+# 3. Regenerate thumbnails
+docker compose exec backend python scripts/regenerate_thumbnails.py
+
+# 4. Regenerate variants
+# Admin Panel → System → Displays → "Generate Variants"
 ```
 
-**Restore only specific images:**
+---
+
+### Scenario 3: Complete Server Failure
+
+**Symptoms:**
+- Server won't boot
+- Disk failure
+- Complete data loss
+
+**Recovery (if you have backups!):**
+
 ```bash
-# Restore single directory
-rsync -av ~/backups/glowworm-images/album-1/ data/uploads/
+# 1. Set up new server
+# Install Docker, Docker Compose
+
+# 2. Clone Glowworm or download files
+git clone https://github.com/nstephens/glowworm.git
+cd glowworm
+
+# 3. Restore configuration
+cp ~/offsite-backup/env.backup .env
+
+# 4. Create directories
+mkdir -p data/mysql data/uploads
+
+# 5. Restore images
+cp -r ~/offsite-backup/uploads/* data/uploads/
+
+# 6. Start containers
+docker compose up -d
+
+# 7. Wait for MySQL
+sleep 60
+
+# 8. Restore database
+docker compose exec -T mysql mysql -u root -p glowworm < ~/offsite-backup/database.sql
+
+# 9. Restart
+docker compose restart backend celery
+
+# 10. Verify everything works
 ```
+
+**Time to recover:** 30-60 minutes (depending on image library size)
+
+---
+
+### Scenario 4: Accidental Deletion
+
+**Symptoms:**
+- User deleted images/playlists accidentally
+- No undo button!
+
+**Recovery:**
+
+**If recent (< 24 hours):**
+```bash
+# Restore yesterday's backup
+docker compose exec -T mysql mysql -u root -p glowworm < backup-yesterday.sql
+
+# Lost: Today's changes
+# Recovered: Yesterday's state
+```
+
+**If recent images only:**
+```bash
+# Images still on disk (soft delete)?
+docker compose exec mysql mysql -u root -p glowworm
+
+# Check for soft-deleted images
+SELECT * FROM images WHERE deleted_at IS NOT NULL;
+
+# Restore (if soft delete implemented)
+UPDATE images SET deleted_at = NULL WHERE id = 665;
+```
+
+**Best prevention:** Regular backups! Can't recover what you didn't backup.
 
 ---
 
@@ -565,113 +564,133 @@ rsync -av ~/backups/glowworm-images/album-1/ data/uploads/
 
 **Recommended schedule:**
 
-| Data Type | Frequency | Method |
-|-----------|-----------|--------|
-| Database | Daily | mysqldump (automated) |
-| Images | Weekly | rsync (incremental) |
-| Configuration | After changes | Manual copy |
-| Full system | Monthly | Complete tar.gz |
-
-**Adjust based on:**
-- How often you add photos (daily uploads → daily image backup)
-- How often playlists change (frequent → more database backups)
-- Your risk tolerance
+| Data Type | Frequency | Retention |
+|-----------|-----------|-----------|
+| Database | Daily | 30 days |
+| Images | Weekly | Forever |
+| Configuration | On change | All versions |
+| Full system | Monthly | 6 months |
 
 ---
 
-### 3-2-1 Backup Strategy
+**Rationale:**
+
+**Database (Daily):**
+- Changes frequently (playlists, schedules)
+- Small size (quick backup)
+- Critical for operation
+
+**Images (Weekly):**
+- Changes less frequently
+- Large size (slow backup)
+- Incremental backup efficient
+
+**Configuration (On change):**
+- Changes rarely
+- Tiny size
+- Easy to version control
+
+---
+
+### 3-2-1 Backup Rule
 
 **3 copies of data:**
-1. Production data (on server)
+1. Original (production server)
 2. Local backup (external drive)
-3. Off-site backup (cloud, different location)
+3. Off-site backup (cloud or different location)
 
-**2 different media types:**
-- Server: SSD/HDD
-- Backup: External drive, cloud storage
+**2 different media:**
+- SSD/HDD
+- Cloud storage
 
-**1 off-site copy:**
-- Cloud storage (Google Drive, Dropbox, S3)
-- Or physical backup at different location
+**1 off-site:**
+- Cloud (Google Drive, Dropbox, S3)
+- Or different physical location
+
+**Example:**
+```
+1. Production: /home/nick/websites/glowworm/data/
+2. Local: /mnt/backup/glowworm/
+3. Off-site: Google Drive (rclone sync)
+```
 
 ---
 
-### Test Your Backups
+### Testing Backups
 
-**Monthly verification:**
+**Verify backups work BEFORE you need them:**
+
+**Test restore (monthly):**
 
 ```bash
-# 1. Create test restore directory
-mkdir /tmp/test-restore
+# 1. Create test environment (different directory)
+mkdir ~/glowworm-test && cd ~/glowworm-test
 
-# 2. Extract database backup
-gunzip < backup.sql.gz > /tmp/test-restore/test.sql
+# 2. Copy docker-compose.yml
+cp ~/glowworm/docker-compose.yml .
 
-# 3. Verify it's valid SQL
-head -20 /tmp/test-restore/test.sql
-# Should show SQL statements
+# 3. Create test .env
+cp ~/glowworm/.env .
+# Edit ports to avoid conflicts:
+nano .env
+# FRONTEND_PORT=4003
+# BACKEND_PORT=9001
 
-# 4. Check size is reasonable
-ls -lh /tmp/test-restore/test.sql
-# Should be 10MB+ for typical database
+# 4. Start test instance
+docker compose up -d
 
-# 5. Cleanup
-rm -rf /tmp/test-restore
+# 5. Restore backup
+docker compose exec -T mysql mysql -u root -p glowworm < ~/backup-latest.sql
+
+# 6. Verify data appears
+# Access http://localhost:4003
+# Check images, playlists exist
+
+# 7. Clean up
+docker compose down -v
+cd .. && rm -rf glowworm-test
 ```
 
-**Why test?**
-- Corrupt backups discovered too late = disaster
-- Backup process might be broken
-- Gives confidence in recovery procedures
+**If restore works:** ✅ Backups are good!  
+**If restore fails:** ❌ Fix backup procedure immediately!
 
 ---
 
-### Retention Policy
+### Backup Storage
 
-**How long to keep backups:**
+**Where to store backups:**
 
-**Database backups:**
-- Daily backups: Keep 30 days
-- Weekly backups: Keep 12 weeks
-- Monthly backups: Keep 12 months
-- Yearly backups: Keep 5 years
+**Local (Not enough):**
+- External USB drive
+- Network drive on LAN
+- Different partition on same disk
 
-**Image backups:**
-- Latest: Always keep
-- Monthly: Keep 12 months
-- Yearly: Keep forever (or until storage full)
+**Off-site (Required for disaster recovery):**
+- Cloud storage (Google Drive, Dropbox, Backblaze B2)
+- Remote server (VPS, another location)
+- Physical off-site (take drive to different location)
 
-**Configuration:**
-- Keep all versions (small files)
-- Or keep last 10 versions
+**Encryption (Recommended):**
 
----
+```bash
+# Encrypt backup before uploading
+gpg --symmetric --cipher-algo AES256 backup.sql
+# Creates: backup.sql.gpg
 
-### Storage Requirements for Backups
-
-**Example calculation:**
-
-```
-Database: 200MB per backup
-Daily backups × 30 days = 6GB
-Images: 50GB
-Weekly backups × 4 = 200GB
-─────────────────────────
-Total: ~206GB backup storage needed
-
-Recommended: 250GB+ dedicated backup storage
+# Decrypt when needed
+gpg backup.sql.gpg
 ```
 
 ---
 
 ## Automated Backups
 
-### Complete Automated Backup Script
+### Daily Database Backup Script
 
-**Create comprehensive backup script:**
+**Create script:**
 
 ```bash
-nano ~/glowworm-backup-all.sh
+nano ~/backup-glowworm-daily.sh
 ```
 
 **Content:**
@@ -679,454 +698,523 @@ nano ~/glowworm-backup-all.sh
 #!/bin/bash
 
 # Configuration
-BACKUP_ROOT="/mnt/backup/glowworm"
-GLOWWORM_DIR="/home/user/glowworm"
-MYSQL_ROOT_PASSWORD="your-password-here"
+BACKUP_DIR="/mnt/backup/glowworm"
 RETENTION_DAYS=30
+COMPOSE_FILE="/home/nick/websites/glowworm/docker-compose.yml"
 
-# Create directories
-mkdir -p "$BACKUP_ROOT"/{database,images,config}
+# Load environment (for passwords)
+source /home/nick/websites/glowworm/.env
 
-# Date stamp
+# Create backup directory
+mkdir -p "$BACKUP_DIR"
+
+# Backup database
 DATE=$(date +%Y%m%d-%H%M%S)
-
-echo "=========================================="
-echo "Glowworm Backup Started: $(date)"
-echo "=========================================="
-
-# 1. Backup Database
-echo "Backing up database..."
-cd "$GLOWWORM_DIR"
-docker compose exec -T mysql mysqldump \
+docker compose -f "$COMPOSE_FILE" exec -T mysql mysqldump \
   -u root -p"$MYSQL_ROOT_PASSWORD" \
-  glowworm | gzip > "$BACKUP_ROOT/database/glowworm-$DATE.sql.gz"
+  glowworm | gzip > "$BACKUP_DIR/database-$DATE.sql.gz"
 
+# Check backup success
 if [ $? -eq 0 ]; then
-  echo "✅ Database backup complete"
+  echo "$(date): Database backup successful - $DATE" >> "$BACKUP_DIR/backup.log"
 else
-  echo "❌ Database backup failed!"
-  exit 1
+  echo "$(date): Database backup FAILED!" >> "$BACKUP_DIR/backup.log"
+  # Optional: Send alert email
 fi
 
-# 2. Backup Images (incremental)
-echo "Backing up images..."
-rsync -a --delete \
-  "$GLOWWORM_DIR/data/uploads/" \
-  "$BACKUP_ROOT/images/"
+# Delete old backups
+find "$BACKUP_DIR" -name "database-*.sql.gz" -mtime +$RETENTION_DAYS -delete
 
-if [ $? -eq 0 ]; then
-  echo "✅ Image backup complete"
-else
-  echo "❌ Image backup failed!"
-fi
-
-# 3. Backup Configuration
-echo "Backing up configuration..."
-cp "$GLOWWORM_DIR/.env" "$BACKUP_ROOT/config/env-$DATE"
-cp "$GLOWWORM_DIR/docker-compose.yml" "$BACKUP_ROOT/config/docker-compose-$DATE.yml"
-
-if [ -f /etc/glowworm/daemon.conf ]; then
-  sudo cp /etc/glowworm/daemon.conf "$BACKUP_ROOT/config/daemon-$DATE.conf"
-fi
-
-echo "✅ Configuration backup complete"
-
-# 4. Cleanup old database backups
-echo "Cleaning up old backups..."
-find "$BACKUP_ROOT/database" -name "glowworm-*.sql.gz" -mtime +$RETENTION_DAYS -delete
-
-# 5. Create backup manifest
-cat > "$BACKUP_ROOT/backup-manifest-$DATE.txt" << EOF
-Glowworm Backup Manifest
-Date: $(date)
-Database: glowworm-$DATE.sql.gz
-Images: Synced to $BACKUP_ROOT/images/
-Config: env-$DATE, docker-compose-$DATE.yml
-
-Database size: $(du -sh "$BACKUP_ROOT/database/glowworm-$DATE.sql.gz" | cut -f1)
-Images size: $(du -sh "$BACKUP_ROOT/images" | cut -f1)
-
-Total backup size: $(du -sh "$BACKUP_ROOT" | cut -f1)
-EOF
-
-echo ""
-echo "=========================================="
-echo "Backup Complete: $(date)"
-echo "=========================================="
-echo "Database: $(du -sh "$BACKUP_ROOT/database/glowworm-$DATE.sql.gz" | cut -f1)"
-echo "Images: $(du -sh "$BACKUP_ROOT/images" | cut -f1)"
-echo "Location: $BACKUP_ROOT"
-echo "=========================================="
+# Disk usage report
+DU=$(du -sh "$BACKUP_DIR" | cut -f1)
+echo "$(date): Backup directory size: $DU" >> "$BACKUP_DIR/backup.log"
 ```
 
 **Make executable:**
 ```bash
-chmod +x ~/glowworm-backup-all.sh
+chmod +x ~/backup-glowworm-daily.sh
 ```
 
----
+**Test manually:**
+```bash
+~/backup-glowworm-daily.sh
+```
 
 **Schedule with cron:**
-
 ```bash
 crontab -e
 ```
 
 **Add:**
-```cron
-# Daily backup at 3 AM
-0 3 * * * /home/user/glowworm-backup-all.sh >> /home/user/backup.log 2>&1
+```bash
+# Backup database daily at 3 AM
+0 3 * * * /home/nick/backup-glowworm-daily.sh
 
-# Email on errors (if mail configured)
-MAILTO=your-email@example.com
+# Backup images weekly on Sunday at 2 AM
+0 2 * * 0 rsync -a /home/nick/websites/glowworm/data/uploads/ /mnt/backup/glowworm/uploads/
 ```
 
 ---
 
-### Monitor Backup Success
+### Systemd Timer (Alternative to Cron)
 
-**Check backup log:**
+**Create service file:**
+
 ```bash
-tail -50 ~/backup.log
+sudo nano /etc/systemd/system/glowworm-backup.service
 ```
 
-**Verify backups exist:**
-```bash
-ls -lht /mnt/backup/glowworm/database/ | head -10
+**Content:**
+```ini
+[Unit]
+Description=Glowworm Database Backup
+After=docker.service
+
+[Service]
+Type=oneshot
+ExecStart=/home/nick/backup-glowworm-daily.sh
+User=nick
+Group=nick
 ```
 
-**Check backup sizes:**
+**Create timer:**
+
 ```bash
-du -sh /mnt/backup/glowworm/*
+sudo nano /etc/systemd/system/glowworm-backup.timer
 ```
 
-**Alert on backup failure (advanced):**
+**Content:**
+```ini
+[Unit]
+Description=Daily Glowworm Backup Timer
+
+[Timer]
+OnCalendar=daily
+OnCalendar=03:00
+Persistent=true
+
+[Install]
+WantedBy=timers.target
+```
+
+**Enable:**
 ```bash
-# In backup script, send alert if backup fails
-if [ $? -ne 0 ]; then
-  echo "Backup failed!" | mail -s "Glowworm Backup Alert" admin@example.com
-fi
+sudo systemctl daemon-reload
+sudo systemctl enable glowworm-backup.timer
+sudo systemctl start glowworm-backup.timer
+
+# Check status
+sudo systemctl status glowworm-backup.timer
 ```
 
 ---
 
 ## Restore Procedures
 
-### Full System Restore
+### Scenario: Restore After Upgrade Gone Wrong
 
-**Complete recovery from backups:**
+**You upgraded, something broke, need to rollback:**
 
-**1. Fresh Glowworm installation**
 ```bash
-git clone https://github.com/nstephens/glowworm.git
-cd glowworm
-```
+# 1. Stop new version
+docker compose down
 
-**2. Restore configuration**
-```bash
-cp /mnt/backup/glowworm/config/env-latest .env
-cp /mnt/backup/glowworm/config/docker-compose-latest.yml docker-compose.yml
-```
-
-**3. Create data directories**
-```bash
-mkdir -p data/mysql data/uploads
-```
-
-**4. Restore database**
-```bash
-# Start MySQL only
+# 2. Restore database backup (from before upgrade)
 docker compose up -d mysql
 sleep 30
+docker compose exec -T mysql mysql -u root -p glowworm < backup-before-upgrade.sql
 
-# Restore dump
-gunzip < /mnt/backup/glowworm/database/glowworm-latest.sql.gz | \
-  docker compose exec -T mysql mysql -u root -p glowworm
-```
+# 3. Restore old configuration
+cp .env.backup-before-upgrade .env
+cp docker-compose.yml.backup-before-upgrade docker-compose.yml
 
-**5. Restore images**
-```bash
-rsync -av /mnt/backup/glowworm/images/ data/uploads/
-sudo chown -R 1000:1000 data/uploads/
-```
-
-**6. Start all services**
-```bash
+# 4. Start old version
 docker compose up -d
-```
 
-**7. Verify restoration**
-```bash
-# Login to admin panel
-curl http://localhost:3003
-
-# Check data
-docker compose exec mysql mysql -u root -p glowworm -e "SELECT COUNT(*) FROM images;"
-docker compose exec mysql mysql -u root -p glowworm -e "SELECT COUNT(*) FROM playlists;"
+# 5. Verify working
+# Access admin panel
+# Check playlists
+# Test display
 ```
 
 ---
 
-### Restore Single Playlist
+### Scenario: Migrate to New Server
 
-**From database backup:**
+**Moving Glowworm to different hardware:**
 
+**On old server:**
 ```bash
-# 1. Extract specific playlist from backup
-# Use a text editor or:
-zgrep -A 100 "INSERT INTO \`playlists\`" backup.sql.gz | head -200 > playlist-restore.sql
+# 1. Backup everything
+docker compose exec mysql mysqldump -u root -p glowworm > database.sql
+tar -czf images.tar.gz data/uploads/
+cp .env env.backup
 
-# 2. Import just that playlist
-docker compose exec -T mysql mysql -u root -p glowworm < playlist-restore.sql
+# 2. Copy backups to new server
+scp database.sql user@new-server:~/
+scp images.tar.gz user@new-server:~/
+scp env.backup user@new-server:~/
+```
+
+**On new server:**
+```bash
+# 1. Install Docker
+curl -fsSL https://get.docker.com | sh
+
+# 2. Clone/download Glowworm
+git clone https://github.com/nstephens/glowworm.git
+cd glowworm
+
+# 3. Restore configuration
+cp ~/env.backup .env
+
+# 4. Update SERVER_BASE_URL in .env
+nano .env
+# Change to new server's IP
+
+# 5. Create directories
+mkdir -p data/mysql data/uploads
+
+# 6. Restore images
+tar -xzf ~/images.tar.gz -C data/
+sudo chown -R 1000:1000 data/uploads
+
+# 7. Start containers
+docker compose up -d
+
+# 8. Wait for MySQL
+sleep 60
+
+# 9. Restore database
+docker compose exec -T mysql mysql -u root -p glowworm < ~/database.sql
+
+# 10. Restart
+docker compose restart backend celery
+
+# 11. Update display devices
+# Each display: Change URL to new server IP
+# Or use DNS/mDNS for easier migration
 ```
 
 ---
 
-### Restore Specific Images
+### Scenario: Partial Restore (Specific Playlist)
 
-**From image backup:**
+**Restore one deleted playlist:**
 
 ```bash
-# Restore specific album/directory
-rsync -av /mnt/backup/glowworm/images/specific-album/ data/uploads/
+# 1. Extract playlist from backup
+docker compose exec -T mysql mysql -u root -p glowworm < backup.sql \
+  --tables playlists \
+  --where="id=5"
 
-# Or specific files
-cp /mnt/backup/glowworm/images/abc123.jpeg data/uploads/
-```
+# Or manually:
+# 1. Load backup in local MySQL
+# 2. Export specific playlist
+# 3. Import to production
 
-**Rescan database (if image files restored but DB entries missing):**
-```bash
-# Future feature: Rescan uploads directory
-# Currently: Must re-upload via web interface or API
+# Better: Restore full database, delete unwanted changes after
 ```
 
 ---
 
 ## Disaster Recovery
 
-### Backup Failure Scenarios
+### Recovery Time Objectives
 
-**Scenario 1: Backup drive failed**
-```
-Primary backup: External USB drive (failed)
-Solution: Use off-site backup (cloud storage)
-Prevention: Always have off-site backup!
+**With good backups:**
+
+| Scenario | Recovery Time | Data Loss |
+|----------|---------------|-----------|
+| Database corruption | 5-10 minutes | 0-24 hours |
+| Image loss | 30-60 minutes | 0-7 days |
+| Server failure | 1-2 hours | 0-24 hours |
+| Complete disaster | 2-4 hours | Depends on backup age |
+
+---
+
+### Disaster Recovery Plan
+
+**Preparation (Do now!):**
+
+1. **Document system:**
+   - Server IP addresses
+   - Port configuration
+   - Custom settings
+   - Network topology
+
+2. **Test restore monthly:**
+   - Verify backups work
+   - Practice restore procedure
+   - Time the process
+
+3. **Store backups off-site:**
+   - Cloud storage
+   - Different physical location
+   - Protected from same disaster
+
+4. **Keep backup credentials secure:**
+   - Password manager
+   - Encrypted storage
+   - Off-site copy
+
+---
+
+**Execution (When disaster strikes):**
+
+1. **Don't panic!** You have backups.
+
+2. **Assess damage:**
+   - What failed? (disk, server, network, software)
+   - What's recoverable? (some data, none)
+   - Latest backup age? (today, yesterday, last week)
+
+3. **Provision new infrastructure:**
+   - New server, new disk, cloud VM, whatever needed
+
+4. **Restore from backup:**
+   - Follow full restore procedure above
+   - Use latest backup available
+
+5. **Verify functionality:**
+   - Test all features
+   - Check data integrity
+   - Confirm displays connect
+
+6. **Document incident:**
+   - What failed
+   - How recovered
+   - Time to recovery
+   - Lessons learned
+
+---
+
+## Monitoring Backup Health
+
+### Backup Verification
+
+**Check backup exists:**
+```bash
+ls -lh /mnt/backup/glowworm/database-*.sql.gz
+# Should show recent backup (within 24 hours)
 ```
 
-**Scenario 2: Forgot to backup before upgrade**
-```
-Upgrade broke system, no recent backup
-Solution: Rollback Docker images to previous version
-Prevention: Always backup before upgrades!
+**Check backup size:**
+```bash
+# Compare to previous backups
+ls -lhS /mnt/backup/glowworm/database-*.sql.gz | head -5
+# Size should be consistent (within 10%)
+# Sudden size drop = potential problem
 ```
 
-**Scenario 3: Backup corrupted**
-```
-Restore fails, SQL syntax errors
-Solution: Try older backup
-Prevention: Test backups regularly, keep multiple versions
+**Verify backup integrity:**
+```bash
+# Test gunzip
+gunzip -t database-20251110.sql.gz
+echo $?
+# Output: 0 = OK, non-zero = corrupted
 ```
 
 ---
 
-### Emergency Backup
+### Automated Verification
 
-**If system is failing but still running:**
+**Add to backup script:**
 
 ```bash
-# Quick emergency backup before shutdown
-docker compose exec mysql mysqldump -u root -p glowworm > emergency-backup-$(date +%Y%m%d).sql
-cp -r data/uploads ~/emergency-images-$(date +%Y%m%d)
-cp .env ~/emergency-env-$(date +%Y%m%d)
+# After backup creation
+NEW_BACKUP="$BACKUP_DIR/database-$DATE.sql.gz"
 
-# Now safe to troubleshoot/reinstall
-```
+# Check file exists
+if [ ! -f "$NEW_BACKUP" ]; then
+  echo "ERROR: Backup file not created!" >> "$BACKUP_DIR/backup.log"
+  exit 1
+fi
 
----
+# Check file size (should be > 1MB)
+SIZE=$(stat -f%z "$NEW_BACKUP" 2>/dev/null || stat -c%s "$NEW_BACKUP")
+if [ "$SIZE" -lt 1048576 ]; then
+  echo "ERROR: Backup file too small ($SIZE bytes)" >> "$BACKUP_DIR/backup.log"
+  exit 1
+fi
 
-## Backup Verification
+# Test gunzip
+if ! gunzip -t "$NEW_BACKUP"; then
+  echo "ERROR: Backup file corrupted!" >> "$BACKUP_DIR/backup.log"
+  exit 1
+fi
 
-### Verify Database Backup
-
-**Check backup file:**
-```bash
-# Decompress and check
-gunzip < backup.sql.gz | head -50
-# Should show SQL CREATE TABLE statements
-
-# Check size
-ls -lh backup.sql.gz
-# Should be 10MB+ for typical database
-
-# Count tables
-gunzip < backup.sql.gz | grep "CREATE TABLE" | wc -l
-# Should be 10+ tables
-```
-
----
-
-**Test restore in temporary database:**
-```bash
-# Create test database
-docker compose exec mysql mysql -u root -p -e "CREATE DATABASE test_restore;"
-
-# Restore to test database
-gunzip < backup.sql.gz | docker compose exec -T mysql mysql -u root -p test_restore
-
-# Verify
-docker compose exec mysql mysql -u root -p test_restore -e "SHOW TABLES;"
-docker compose exec mysql mysql -u root -p test_restore -e "SELECT COUNT(*) FROM images;"
-
-# Cleanup
-docker compose exec mysql mysql -u root -p -e "DROP DATABASE test_restore;"
-```
-
----
-
-### Verify Image Backup
-
-**Check backup directory:**
-```bash
-# Count files
-find ~/glowworm-image-backup -type f | wc -l
-# Should match number of images in library
-
-# Check total size
-du -sh ~/glowworm-image-backup
-# Should be close to source size
-
-# Random file integrity check
-md5sum data/uploads/somefile.jpg
-md5sum ~/glowworm-image-backup/somefile.jpg
-# Checksums should match
-```
-
----
-
-## Backup Troubleshooting
-
-### "Backup taking too long"
-
-**Causes:**
-- Large image library
-- Slow backup destination
-- Network storage slow
-
-**Solutions:**
-- Use incremental backups (rsync)
-- Compress database backups (gzip)
-- Backup to fast local drive first, then sync to slow NAS
-- Schedule during off-hours
-
----
-
-### "Out of space on backup drive"
-
-**Solutions:**
-
-**Reduce retention:**
-```bash
-# Change from 30 to 14 days
-find backups/database -name "*.sql.gz" -mtime +14 -delete
-```
-
-**Compress better:**
-```bash
-# Use higher compression (slower but smaller)
-docker compose exec mysql mysqldump -u root -p glowworm | \
-  gzip -9 > backup.sql.gz
-```
-
-**Remove old image backups:**
-```bash
-# Keep only last 3 image backups
-ls -t image-backups/*.tar.gz | tail -n +4 | xargs rm
+echo "$(date): Backup verified OK" >> "$BACKUP_DIR/backup.log"
 ```
 
 ---
 
 ## Backup Security
 
-### Encrypt Backups
+### Encrypting Backups
 
-**Encrypt database backup:**
+**GPG encryption:**
 
 ```bash
-# Backup and encrypt
-docker compose exec mysql mysqldump -u root -p glowworm | \
-  gzip | \
-  gpg --symmetric --cipher-algo AES256 > backup-$(date +%Y%m%d).sql.gz.gpg
+# Encrypt database backup
+gpg --symmetric --cipher-algo AES256 database-20251110.sql
+# Prompts for passphrase
+# Creates: database-20251110.sql.gpg
 
-# Enter encryption password when prompted
+# Encrypt images archive
+gpg --symmetric --cipher-algo AES256 images-20251110.tar.gz
 ```
 
-**Decrypt and restore:**
+**Decrypt when needed:**
 ```bash
-gpg --decrypt backup-20251110.sql.gz.gpg | \
-  gunzip | \
-  docker compose exec -T mysql mysql -u root -p glowworm
+gpg database-20251110.sql.gpg
+# Prompts for passphrase
+# Creates: database-20251110.sql
 ```
+
+**Store passphrase securely:**
+- Password manager (1Password, Bitwarden)
+- Separate location from encrypted backups
+- Share with trusted person (in case of emergency)
 
 ---
 
-**Encrypt image backup:**
+### Backup Access Control
+
+**Protect backup directory:**
+
 ```bash
-# Create encrypted tar archive
-tar -czf - data/uploads | \
-  gpg --symmetric --cipher-algo AES256 > images-backup-$(date +%Y%m%d).tar.gz.gpg
+# Restrict permissions
+chmod 700 /mnt/backup/glowworm
+sudo chown -R root:root /mnt/backup/glowworm
+
+# Only root can access
 ```
+
+**Off-site credentials:**
+- Use service accounts (not personal Google account)
+- Enable 2FA
+- Limit access to backup folders only
+- Revoke access when no longer needed
 
 ---
 
-### Secure Backup Storage
+## Backup Checklist
 
-**Do's:** ✅
-- ✅ Use encrypted backups for sensitive photos
-- ✅ Store in multiple locations
-- ✅ Use encrypted cloud storage
-- ✅ Secure physical media (lock backup drives away)
-- ✅ Use strong passwords for encrypted backups
+### Monthly Verification
 
-**Don'ts:** ❌
-- ❌ Store backups on same drive as original data
-- ❌ Leave backup drives connected 24/7 (ransomware risk)
-- ❌ Store passwords with backups (defeats encryption)
-- ❌ Use weak encryption passwords
+- [ ] Latest database backup exists (<24 hours old)
+- [ ] Latest image backup exists (<7 days old)
+- [ ] Backup files not corrupted (test gunzip)
+- [ ] Backup size reasonable (not 0 bytes, not 10× larger)
+- [ ] Off-site backup synchronized (cloud storage up to date)
+- [ ] Test restore on dev instance (verify it works)
+- [ ] Cleanup old backups (free disk space)
+- [ ] Document backup location and procedures
+- [ ] Verify backup credentials still work
+- [ ] Check backup disk space available
+
+---
+
+## Backup Tools
+
+### Recommended Tools
+
+**Rsync:**
+- Incremental backups (only changed files)
+- Fast and efficient
+- SSH support for remote backups
+- Installed by default on Linux
+
+**Rclone:**
+- Cloud storage sync (Google Drive, Dropbox, S3)
+- Encryption support
+- Bandwidth limiting
+- Excellent for off-site backups
+
+**Duplicity:**
+- Encrypted incremental backups
+- Supports many backends
+- Space-efficient
+
+**Restic:**
+- Modern backup tool
+- Deduplication
+- Encryption built-in
+- Fast and efficient
+
+**Borgbackup:**
+- Deduplication
+- Compression
+- Encryption
+- Great for large image libraries
+
+---
+
+## Storage Calculations
+
+### Backup Storage Needs
+
+**Example: 10,000 images**
+
+```
+Database backups (30 days retention):
+30 backups × 150MB each = 4.5GB
+
+Image backups (full):
+10,000 images × 4MB each = 40GB
+
+Configuration:
+100MB (all versions)
+
+Total: ~45GB for complete backup
+```
+
+**With compression:**
+- Database: 150MB → ~30MB (80% reduction)
+- Images (JPEG already compressed): ~40GB (minimal reduction)
+- Total: ~41GB
+
+**With deduplication (Borg, Restic):**
+- First backup: 40GB
+- Incremental backups: ~500MB each (only new/changed images)
+- 30 days: ~55GB total
 
 ---
 
 ## Summary
 
-Protect your data with regular backups:
+Proper backups ensure:
 
-**Essential Backups:**
-- ✅ Database (daily via mysqldump)
-- ✅ Images (weekly via rsync)
-- ✅ Configuration (after changes)
+**✅ Protection:**
+- Against hardware failure
+- Against accidental deletion
+- Against software bugs
+- Against disasters (fire, theft, flood)
 
-**Backup Strategy:**
-- ✅ Automated daily/weekly backups
-- ✅ Multiple backup locations (local + cloud)
-- ✅ Regular testing (monthly)
-- ✅ Documented procedures
+**✅ Recovery:**
+- Quick restoration (30-60 minutes)
+- Minimal data loss (24 hours max)
+- Business continuity
+- Peace of mind
 
-**Recovery Confidence:**
-- ✅ Tested restore procedures
-- ✅ Clear documentation
-- ✅ Multiple restore points
-- ✅ Disaster recovery plan
+**✅ Best Practices:**
+- Daily database backups
+- Weekly image backups
+- Off-site copies
+- Regular testing
+- Encrypted storage
 
-**Key Takeaway:**  
-The best backup is the one you actually do regularly and test! Set it up once, automate it, test it monthly. 💾
+**💡 Key Takeaway:**
+Don't learn the hard way! Set up automated backups TODAY. Future you will thank you! 🙏
 
 ---
 
 ## Related Documentation
 
-- **[Configuration](Configuration)** - Where data is stored
-- **[Upgrading](Upgrading)** - Backup before upgrades
-- **[Installation](Installation)** - Fresh install procedures
-- **[Troubleshooting](Troubleshooting-and-FAQ)** - Recovery scenarios
+- **[Upgrading](Upgrading)** - Backup before upgrading!
+- **[Installation](Installation)** - Fresh install for disaster recovery
+- **[Configuration](Configuration)** - Backup configuration files
+- **[Troubleshooting](Troubleshooting-and-FAQ)** - Restore procedures
 
-**Backup now, thank yourself later!** 🛡️
-
+**Backup now, thank yourself later!** 💾✅

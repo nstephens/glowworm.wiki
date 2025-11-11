@@ -1,321 +1,200 @@
 # Changelog
 
-Version history and release notes for Glowworm.
-
-All notable changes to this project are documented here. The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
+Track Glowworm's evolution and updates.
 
 ---
 
-## [Unreleased] - Unstable Branch
+## Current Version: Unstable Branch
 
-> **Note:** These features are currently in the `unstable` branch. They are fully implemented and tested but pending broader testing before promotion to `main`. Not yet deployed to production.
+> **Note:** These features are in the `unstable` branch, fully implemented and working, but pending broader testing before stable release.
 
 ---
 
-### Added
+## Latest Features (Unreleased - Unstable Branch)
 
-#### Display Device Image Cache & Reliability System
+### Display Device Image Cache & Reliability System
 
-**99.9%+ Image Load Reliability**
+**99.9%+ Load Reliability**
+- Client-side IndexedDB caching eliminates network-dependent failures
+- Automatic cache preloading on playlist assignment
+- Instant image loading (0ms) after first cache
+- Offline capability - displays work without network after initial cache
+- 10-12GB storage capacity on Raspberry Pi (supports large playlists)
 
-The image cache system eliminates blank screens and broken image icons through intelligent client-side caching.
+**Intelligent Preloading**
+- Lightweight manifest fetch (~10KB) before downloading
+- Parallel downloads (3 concurrent) with rate limiting
+- Adaptive bandwidth detection and throttling
+- Exponential backoff retry for failed downloads
+- Progress tracking with console logging
 
-**Key Features:**
-- **IndexedDB Storage:** 10-12GB capacity on Raspberry Pi
-- **Automatic Preloading:** Background download when playlist assigned
-- **Cache-First Serving:** 0ms load time for cached images
-- **Offline Capability:** Works without network after first load
-- **Smart Downloads:** Parallel fetching with rate limiting
-- **Retry Logic:** Exponential backoff for failed downloads
-
-**Cache Invalidation:**
-- **Automatic:** MD5 checksum validation detects server-side changes
+**Multi-Layered Cache Invalidation**
+- **Automatic:** MD5 checksum validation detects server-side image changes
+  - Compares cached vs server checksums automatically
+  - Re-downloads only changed images (bandwidth efficient)
+  - Zero configuration required
 - **Manual:** Admin-triggered cache clearing via WebSocket
+  - "Clear Cache" button in admin panel
+  - Immediate IndexedDB wipe and re-download
 - **TTL-Based:** Optional time-based expiration
+  - Configurable per-image
+  - Automatic cleanup of expired entries
 
-**Performance:**
-- First load: 88 images in ~17 seconds
-- Subsequent loads: Instant (0ms load time)
-- Bandwidth savings: 99%+ after initial cache
-- Delta updates: Only downloads changed images
+**Service Worker Integration**
+- Transparent cache-first serving
+- Intercepts image requests automatically
+- Falls back to network if cache miss
+- Works seamlessly with existing slideshow code
 
-**Documentation:** [Image Cache System](Image-Cache-System)
+**User Impact:**
+- No more blank screens or broken image icons
+- Slideshows continue during network interruptions
+- Instant transitions after first load
+- Reduced bandwidth usage (delta updates only)
 
 ---
 
-#### Display Device Daemon System
+### Display Device Daemon System
 
-**Remote Display Control via HDMI CEC**
+**Remote Display Control**
+- Power displays on/off via HDMI CEC
+- Switch HDMI inputs programmatically
+- Control from admin panel or schedules
+- No physical access to displays needed
 
-Optional daemon service enables remote control of display power and HDMI input switching.
-
-**Features:**
-- **Power Control:** Turn displays on/off remotely
-- **Input Switching:** Change HDMI sources programmatically
-- **Device Detection:** Automatic TV/display discovery
-- **Status Monitoring:** Real-time daemon health in admin panel
-
-**Installation:**
+**Easy Installation**
 - One-command installation script
 - Interactive setup wizard
 - Automatic systemd service configuration
 - Built-in health monitoring
 
-**Admin Interface:**
-- Power control buttons on Displays page
-- Quick-action switch to Glowworm input
-- HDMI input selection menu
+**Admin Interface**
+- Power control buttons per display
+- HDMI input switching (when available)
 - Live daemon status indicators
-
-**Documentation:** [Display Daemon & CEC Control](Display-Daemon-and-CEC-Control)
-
----
-
-#### Automated Display Actions Scheduler
-
-**Schedule Display Power & Input Changes**
-
-Automate display operations with time-based scheduling.
-
-**Capabilities:**
-- **Power Scheduling:** Auto power on/off at specific times
-- **Input Scheduling:** Auto switch HDMI inputs
-- **Recurring Schedules:** Daily patterns (Mon-Fri 8 AM-6 PM)
-- **Specific Date Schedules:** One-time or annual events
-- **Persistent Execution:** Catch-up window handles server downtime
+- Device token display with copy button
 
 **Use Cases:**
-- Business hours automation (power on Mon-Fri 8 AM, off at 6 PM)
+- Automatic display power management (business hours)
 - Energy savings (auto power-off overnight)
-- Input rotation (Photos during day, TV at night)
-- Event-driven actions
+- Input switching (Pi photos → Fire TV)
+- Remote troubleshooting
 
-**Integration:**
-- Works with Display Daemon (requires daemon installed)
-- Priority-based conflict resolution
+---
+
+### Automated Display Actions Scheduler
+
+**Schedule Display Power & Input**
+- New "Device Actions" scheduler section
+- Power on/off at specific times
+- Switch HDMI inputs on schedule
+- Recurring (daily patterns) or specific date (events)
+
+**Persistent Execution with Catch-Up**
+- Actions execute even if server was offline when scheduled
 - Configurable catch-up window (default: 10 minutes)
-- Real-time execution (60-second evaluation interval)
+- Prevents missed actions due to server restarts or outages
+- Smart timestamp tracking prevents duplicate executions
 
-**Documentation:** [Scheduler](Scheduler)
+**Scheduling Features**
+- Priority-based conflict resolution
+- Visual next scheduled action indicator
+- Quick enable/disable toggles
+- Action execution history
 
----
-
-#### Scheduler UI Improvements
-
-**Reorganized Navigation:**
-- Scheduler menu split into two sections:
-  - **Playlists:** Schedule which playlists play when
-  - **Device Actions:** Schedule display power and input changes
-- Accordion-style menu for cleaner navigation
-- Consistent header styling across admin pages
-
-**Enhanced Displays Page:**
-- Playlist controls at top (most frequently used)
-- Schedule status widget prominently displayed
-- Device controls in collapsible section
-- Improved visual hierarchy and spacing
+**Examples:**
+- "Power on Mon-Fri at 8 AM" (recurring)
+- "Switch to HDMI 2 at 7 PM daily" (recurring)
+- "Power off on Christmas" (specific date, annual)
 
 ---
 
-### Changed
+### UI Improvements
 
-#### Scheduler Reliability
+**Reorganized Scheduler Navigation**
+- Split into two sections: Playlists and Device Actions
+- Cleaner accordion-style menu
+- Consistent header styling
+- Better visual hierarchy
 
-**Improved Schedule Evaluation:**
-- More robust checking every minute
-- Better handling of edge cases at day boundaries
-- Improved timezone handling
-- Persistent execution with catch-up
-
-**Performance Optimizations:**
-- Indexed database queries for faster lookups
-- Reduced polling overhead for daemon communication
-- Optimized device command queue processing
-
----
-
-### Technical Details
-
-#### Backend Infrastructure
-
-**New API Endpoints:**
-- `/api/playlists/{id}/images/manifest` - Image manifest with checksums
-- `/api/device-daemon/*` - Device registration, command queue, status
-- `/api/scheduler-actions/*` - CRUD for scheduled device actions
-- Rate limiting: 20 req/min per device on daemon endpoints
-
-**Database Enhancements:**
-- New tables: `device_commands`, `device_daemon_status`, `scheduled_actions`
-- Execution tracking: `last_executed_at`, `catch_up_window_minutes`
-- Comprehensive indexing for performance
-
-**Background Processing:**
-- Celery tasks for schedule evaluation (every minute)
-- Device action evaluation alongside playlist schedules
-- Graceful error handling and retry logic
+**Enhanced Displays Page**
+- Playlist controls prominently positioned
+- Schedule status widget
+- Collapsible device controls section
+- One-click common actions
 
 ---
 
-#### Frontend Infrastructure
+## Technical Changes (Unstable Branch)
+
+### Infrastructure
 
 **New Services:**
-- `ImageCacheService.ts` - Core IndexedDB operations (1,578 lines)
-- `PreloadManager.ts` - Download orchestration (902 lines)
+- Celery worker container (background tasks)
+- Redis container (message broker)
 
-**Enhanced Service Worker:**
-- Cache-first request interception (183 lines added)
-- IndexedDB integration
-- Fallback chain: IndexedDB → Cache API → Network
+**New API Endpoints:**
+- `/api/playlists/{id}/images/manifest` - Cache manifest
+- `/api/device-daemon/*` - Daemon communication
+- `/api/scheduler-actions/*` - Device action schedules
 
-**IndexedDB Schema:**
-- Database: `glowworm_image_cache` (v1)
-- Object Store: `cached_images`
-- Indexes: `by_playlist`, `by_cached_at`, `by_last_accessed`, `by_expires_at`
-
----
-
-#### Daemon Architecture
-
-**Python Daemon Service:**
-- Lightweight daemon (~5-10MB memory footprint)
-- Polls backend every 5-30 seconds (configurable)
-- Automatic reconnection on network failures
-- Comprehensive logging to systemd journal
-
-**CEC Integration:**
-- Uses `cec-client` for HDMI CEC communication
-- Automatic adapter detection (`/dev/cec0`, `/dev/cec1`)
-- Device scanning and address resolution
-- Robust timeout handling and error recovery
-
----
-
-### Browser Compatibility
-
-**IndexedDB Support:**
-- ✅ Chrome, Firefox, Safari, Edge (all modern browsers)
-- ✅ Chromium on Raspberry Pi (fully supported)
-- ⚠️ Storage quota varies by browser and OS
-- ⚠️ Service Worker requires HTTPS in production (HTTP OK for localhost)
-
----
-
-### Known Issues & Limitations
-
-#### Image Cache
-
-- Checksum validation requires `Image.file_hash` field populated
-- Images without checksums cache but won't auto-invalidate
-- Manual cache clear requires WebSocket connection
-- First playlist load requires full download
-- Network interruptions during initial download may need page refresh
-
-#### HDMI CEC Compatibility
-
-- CEC functionality varies by TV manufacturer and model
-- Some TVs may not respond to all CEC commands
-- "Smart" TVs may default to built-in apps on power-on
-- Input switching reliability depends on TV's CEC implementation
-
-#### Daemon Requirements
-
-- Requires Raspberry Pi (or compatible) with HDMI CEC support
-- Requires `cec-utils` package installation
-- Device must have direct HDMI connection to display
-- Network connectivity required for backend communication
-
-#### Scheduler Catch-Up
-
-- Actions missed by more than catch-up window won't execute
-- Prevents unexpected actions hours/days late
-- Window configurable per action (default: 10 minutes)
-
----
-
-### Upgrade Notes
-
-#### Database Migration Required
-
-**Three new migrations** add device daemon and scheduler tables:
-```bash
-docker compose exec backend alembic upgrade head
-```
-
-**Tables added:**
-- `device_commands` - Daemon command queue
-- `device_daemon_status` - Daemon health tracking
-- `scheduled_actions` - Device action schedules
-
-**No data loss** - All existing schedules and displays preserved
-
----
-
-#### New Dependencies
-
-**Backend:**
-- No new Python packages required (existing dependencies)
+**Database:**
+- 3 new tables: `device_commands`, `device_daemon_status`, `scheduled_actions`
+- New indexes for performance
+- Execution tracking fields
 
 **Frontend:**
-- No new npm packages required
-- Uses browser-native IndexedDB (no library)
-
-**Daemon:**
-- Requires `cec-utils` on target device
-- Auto-installed by setup script
+- `ImageCacheService.ts` (1,578 lines) - IndexedDB management
+- `PreloadManager.ts` (902 lines) - Download orchestration
+- Enhanced Service Worker (183 lines) - Cache-first serving
+- DisplayView integration (125 lines) - Cache preload
 
 ---
 
-#### Configuration Updates
+### Performance Improvements
 
-**Environment Variables:**
-- No changes required for basic operation
-- Optional: Configure rate limiting in backend settings
-- Daemon configuration via interactive setup wizard
-- Image cache configured automatically (zero-config)
+**Schedule Evaluation:**
+- Optimized database queries with proper indexes
+- Reduced Celery polling overhead
+- Faster command queue processing
 
-**Docker Compose:**
-- Celery and Redis containers now required
-- Alembic volume mount added
-- See upgrade guide for details
-
----
-
-#### Image Cache Setup
-
-**Automatic activation:**
-- No admin configuration needed
-- Activates on first display device load
-- Background preload when playlist loads
-- IndexedDB created automatically
-
-**For Existing Displays:**
-- Rebuild frontend container (to include cache features)
-- Hard refresh display devices (Ctrl+Shift+R)
-- Cache populates automatically on next playlist load
-- Monitor browser console for cache progress
+**Image Loading:**
+- Cache-first eliminates network latency (0ms vs 50-200ms)
+- Bandwidth reduction of 70% with variants
+- Delta updates save 96%+ bandwidth over time
 
 ---
 
-### Migration Path
+## Upgrade Path
 
-**From Previous Version:**
+### From Previous Version → Unstable
 
-1. **Backup first!**
+**Prerequisites:**
+- Backup database and images first!
+- Review breaking changes below
+
+**Steps:**
+
+1. **Pull latest unstable branch:**
    ```bash
-   docker compose exec mysql mysqldump -u root -p glowworm > backup.sql
-   ```
-
-2. **Pull latest code:**
-   ```bash
+   git checkout unstable
    git pull origin unstable
    ```
 
-3. **Update docker-compose.yml** (if needed)
-   - Add Celery and Redis services
-   - See: [Upgrading Guide](Upgrading)
+2. **Update docker-compose.yml:**
+   - Add Celery service
+   - Add Redis service
+   - Add Alembic volume mount
 
-4. **Restart containers:**
+3. **Update .env (optional):**
    ```bash
+   CELERY_BROKER_URL=redis://glowworm-redis:6379/0
+   CELERY_RESULT_BACKEND=redis://glowworm-redis:6379/0
+   ```
+
+4. **Rebuild containers:**
+   ```bash
+   docker compose build
    docker compose down
    docker compose up -d
    ```
@@ -326,213 +205,316 @@ docker compose exec backend alembic upgrade head
    ```
 
 6. **Verify:**
-   - All containers running: `docker compose ps`
-   - Access admin panel
-   - Test features
+   - Check all containers running
+   - Test admin panel access
+   - Test display device
+   - Verify cache working (check console)
 
-**Rollback Support:**
-- All migrations have `downgrade()` functions
-- Can rollback safely if issues
-- Daemon optional - existing functionality unaffected
+**See:** [Upgrading Guide](Upgrading) for detailed instructions
 
 ---
 
-## Future Enhancements (Planned)
+### Breaking Changes
 
-### Image Cache System
-- [ ] Broadcast `clear_cache` to all devices
-- [ ] Selective invalidation (single image via WebSocket)
-- [ ] Cache version tagging for major updates
-- [ ] Invalidation statistics in admin panel
-- [ ] Partial image updates (binary diff)
-- [ ] Compression before caching
-- [ ] Multi-tier cache (memory + IndexedDB)
+**Celery Worker Required:**
+- New container must be added to docker-compose.yml
+- Redis required as message broker
+- Background tasks won't work without Celery
 
-### Device Actions Scheduler
-- [ ] Multiple actions per schedule (power + input combined)
-- [ ] Conditional actions (only if display is off, etc.)
-- [ ] Action templates for common scenarios
+**Alembic Volume Mount:**
+- Backend container needs `/app/alembic` volume
+- Required for migration execution
 
-### Monitoring & Alerts
-- [ ] Dashboard with action success/failure statistics
-- [ ] Historical execution log viewer
-- [ ] Cache health monitoring dashboard
+**Database Migrations:**
+- 3 new tables created
+- Existing data preserved
+- Automatic via `alembic upgrade head`
 
-### UI Improvements
-- [ ] Drag-and-drop schedule reordering
-- [ ] Schedule conflict detection and warnings
-- [ ] Quick schedule templates
-- [ ] Mobile-optimized daemon controls
-- [ ] Visual cache status in admin panel
+**No Breaking Changes To:**
+- Existing playlists (all preserved)
+- Image files (all preserved)
+- Display devices (all preserved)
+- User accounts (all preserved)
+- API endpoints (backward compatible)
 
 ---
 
-## Version Numbering
+## Known Issues & Limitations
 
-**Semantic Versioning:** MAJOR.MINOR.PATCH
+### Image Cache
 
-- **MAJOR:** Breaking changes (1.0 → 2.0)
-- **MINOR:** New features, backwards compatible (1.0 → 1.1)
-- **PATCH:** Bug fixes, no new features (1.0.0 → 1.0.1)
+**Browser Compatibility:**
+- Requires modern browser (2017+)
+- IndexedDB v2 support needed
+- Service Worker support needed
+- Raspberry Pi Chromium: Fully supported ✅
 
-**Current status:**
-- **unstable branch:** Pre-release, active development
-- **main branch:** Stable releases (versions will be tagged)
+**Storage Limitations:**
+- Quota varies by browser/OS
+- Pi: 10-12GB typical
+- Very large playlists (1,000+ images) may exceed quota
+
+**Network Requirements:**
+- First load requires download (all images)
+- Subsequent loads work offline
+- Playlist changes require network for manifest update
 
 ---
 
-## Release History
+### HDMI CEC
 
-### Unstable (Current Development)
+**Compatibility:**
+- TV/display must support CEC
+- Implementation varies by manufacturer
+- Power control generally reliable
+- Input switching less consistent
+- Test your specific TV model
 
-**Status:** ✅ Fully functional, pending broader testing
+**Hardware:**
+- Requires Raspberry Pi (or CEC-capable device)
+- Direct HDMI connection (no adapters/converters)
+- Some monitors don't support CEC
+
+**Smart TV Issues:**
+- May power on to built-in app (not Pi)
+- Workaround: Two-stage (power on, then switch input)
+
+---
+
+### Scheduler
+
+**Catch-Up Limitations:**
+- Actions missed by > catch-up window won't execute
+- Default window: 10 minutes (configurable)
+- Prevents unexpected late executions
+
+**Timezone:**
+- Uses server timezone only
+- Display device timezone not considered
+- Plan schedules according to server time
+
+---
+
+## Future Roadmap
+
+### Planned Features
+
+**Image Management:**
+- Facial recognition and tagging
+- Advanced search and filtering
+- Geo-tagging with map view
+- Smart albums (auto-populated by criteria)
+
+**Cache System:**
+- Broadcast cache clear to all devices
+- Selective invalidation (single image)
+- Cache health dashboard in admin panel
+- Compression before caching
+
+**Display:**
+- Video support (MP4, WebM)
+- Audio soundtracks for slideshows
+- Synchronized multi-display playback
+- QR code display for sharing
+
+**Scheduler:**
+- Cron-like expressions for complex patterns
+- Conditional schedules (if/then logic)
+- Weather-based schedules
+- Event-triggered schedules
+
+**Integration:**
+- Google Photos import
+- Dropbox sync
+- Home Assistant integration
+- MQTT support
+
+**Mobile:**
+- Native mobile app (iOS, Android)
+- Mobile-optimized admin interface
+
+**Monitoring:**
+- Built-in analytics dashboard
+- Performance metrics
+- Cache hit rate statistics
+- Device health monitoring
+
+---
+
+## Version History
+
+### Unstable (Current)
+
+**Release Date:** Not yet released (in testing)
 
 **Major Features:**
 - Image Cache & Reliability System
-- Display Daemon (HDMI CEC Control)
-- Automated Display Actions Scheduler
-- Scheduler UI improvements
+- Display Daemon (HDMI CEC control)
+- Automated Device Actions Scheduler
+- Enhanced scheduler UI
 
-**Code Changes:**
-- ~3,500 lines added (cache system)
-- ~1,000 lines added (daemon)
-- ~500 lines added (scheduler enhancements)
+**Lines Added:** ~6,500 lines of code
 
-**Testing Status:**
-- ✅ Development testing complete
-- ✅ Working on test deployments
-- ⏳ Pending multi-device testing
-- ⏳ Pending TV compatibility matrix expansion
+**Status:** Testing phase, pending promotion to stable
 
 ---
 
-### v1.0.0 (When Released)
+### Version 1.0 (Planned)
 
-**When unstable is promoted to main:**
+**Target:** Q1 2026 (tentative)
 
-**Expected timeline:** TBD (when testing complete)
-
-**Will include:**
-- All features from unstable
-- Bug fixes from testing
-- Documentation finalization
+**Will Include:**
+- All current unstable features (after testing)
+- Bug fixes identified during unstable testing
 - Performance optimizations
+- Documentation completion
 
-**Breaking changes from unstable → v1.0:**
-- None expected (unstable already has breaking changes applied)
+**Breaking Changes:** TBD based on testing feedback
+
+---
+
+### Pre-1.0 Development
+
+**Core features implemented before version tracking:**
+- Basic slideshow functionality
+- Image upload and management
+- Playlist creation and management
+- Display device registration
+- Multiple display modes (Ken Burns+, Soft Glow, etc.)
+- Album organization
+- WebSocket real-time updates
+- Playlist scheduling
+- User management
+- Smart image optimization with variants
+
+---
+
+## Testing & Feedback
+
+### How to Test Unstable Features
+
+**Try the new features:**
+
+1. **Image Cache:**
+   - Rebuild frontend container
+   - Hard refresh display device
+   - Check DevTools → Application → IndexedDB
+   - Should see `glowworm_image_cache` with images
+
+2. **Display Daemon:**
+   - Install daemon on Raspberry Pi display
+   - Test power on/off buttons in admin panel
+   - Verify CEC commands work on your TV
+
+3. **Device Actions Scheduler:**
+   - Create test power on/off schedule
+   - Set for 5 minutes from now
+   - Verify action executes
+
+---
+
+### Reporting Issues
+
+**Found a bug?**
+
+1. Check [existing issues](https://github.com/nstephens/glowworm/issues)
+2. If new, [open an issue](https://github.com/nstephens/glowworm/issues/new)
+
+**Include:**
+- Which feature (cache, daemon, scheduler)
+- Steps to reproduce
+- Expected vs actual behavior
+- Environment (Pi model, OS, browser)
+- Logs (console, backend, daemon)
+
+---
+
+### Providing Feedback
+
+**Testing feedback welcome for:**
+- TV/monitor CEC compatibility
+- Cache performance on different devices
+- Scheduler reliability
+- UI/UX improvements
+- Documentation clarity
+
+**How to provide:**
+- GitHub Issues
+- GitHub Discussions
+- Pull requests for improvements
+
+---
+
+## Stay Updated
+
+**Follow releases:**
+- Star the repository on GitHub
+- Watch for releases
+- Check this changelog regularly
+
+**Get notified:**
+- GitHub Watch → Custom → Releases only
+- RSS feed: `https://github.com/nstephens/glowworm/releases.atom`
 
 ---
 
 ## Changelog Conventions
 
-**Types of Changes:**
-- **Added:** New features
-- **Changed:** Changes to existing functionality
-- **Deprecated:** Soon-to-be removed features
-- **Removed:** Features removed in this release
-- **Fixed:** Bug fixes
-- **Security:** Vulnerability fixes or security improvements
+**Types of changes:**
+- **Added** - New features
+- **Changed** - Changes to existing functionality
+- **Deprecated** - Soon-to-be removed features
+- **Removed** - Features removed in this release
+- **Fixed** - Bug fixes
+- **Security** - Vulnerability fixes or security improvements
 
-**Audience:**
-- Primary: End users and administrators
-- Secondary: Developers and contributors
-
----
-
-## How to Check Your Version
-
-**Check installed version:**
-
-```bash
-# View Docker image tags
-docker compose images
-
-# Or check backend version
-docker compose exec backend python -c "import main; print(main.__version__)"
-```
-
-**Check latest release:**
-- Visit: [GitHub Releases](https://github.com/nstephens/glowworm/releases)
-- Or check: [Unstable Branch](https://github.com/nstephens/glowworm/tree/unstable)
+**Versioning:**
+- Follows [Semantic Versioning](https://semver.org/)
+- Format: MAJOR.MINOR.PATCH
+- Example: 1.2.3
+  - MAJOR: Breaking changes
+  - MINOR: New features (backward compatible)
+  - PATCH: Bug fixes only
 
 ---
 
-## Staying Updated
+## Summary
 
-**Watch for releases:**
-1. Star the repository on GitHub
-2. Watch for releases (Settings → Custom → Releases)
-3. Get notified when new versions publish
+**Current State (Unstable Branch):**
+- ✅ Image Cache System (production-ready)
+- ✅ Display Daemon (CEC control)
+- ✅ Device Actions Scheduler
+- ✅ Enhanced UI
+- ⏳ Testing phase
+- 🎯 Target: v1.0 release Q1 2026
 
-**Check for updates:**
-- Visit releases page periodically
-- Subscribe to GitHub notifications
-- Join discussions (if available)
+**What's New:**
+- 99.9%+ display reliability with caching
+- Remote display power control
+- Automated display action scheduling
+- Zero-config automatic operation
 
-**Update frequency:**
-- **Security updates:** Apply immediately
-- **Feature updates:** Review changelog, plan upgrade
-- **Major versions:** Test on dev instance first
+**What's Next:**
+- Broader testing on diverse hardware
+- Bug fixes based on user feedback
+- Performance optimization
+- Stable v1.0 release
 
-**See:** [Upgrading Guide](Upgrading) for update procedures
-
----
-
-## Version-Specific Notes
-
-### Unstable → v1.0 Migration
-
-**When v1.0 releases, users on unstable should:**
-
-1. **Review v1.0 changelog** (check for any additional changes)
-2. **Backup before upgrading** (safety first)
-3. **Pull v1.0 code:**
-   ```bash
-   git fetch origin
-   git checkout main
-   git pull
-   ```
-4. **Rebuild containers:**
-   ```bash
-   docker compose pull
-   docker compose down
-   docker compose up -d
-   ```
-5. **Run any new migrations:**
-   ```bash
-   docker compose exec backend alembic upgrade head
-   ```
-6. **Verify everything works**
-
-**Expected:** Smooth upgrade (no breaking changes expected)
-
----
-
-## Contributing to Changelog
-
-**Found a bug in changelog?**
-- Open issue on GitHub
-- Or submit pull request with fix
-
-**Suggest changelog improvements:**
-- Request more details on specific features
-- Ask for clarification on upgrade paths
-- Suggest better organization
+**Get involved!**
+- Test on your hardware
+- Report issues
+- Suggest improvements
+- Contribute code
 
 ---
 
 ## Related Documentation
 
-**Upgrading:**
-- [Upgrading Guide](Upgrading) - How to update
-- [Installation](Installation) - Fresh install procedures
-- [Configuration](Configuration) - New settings in releases
+- **[Upgrading Guide](Upgrading)** - How to update versions
+- **[Features Overview](Features-Overview)** - Current capabilities
+- **[Installation](Installation)** - Fresh install instructions
+- **[Image Cache System](Image-Cache-System)** - Cache details
+- **[Display Daemon](Display-Daemon-and-CEC-Control)** - Daemon details
+- **[Scheduler](Scheduler)** - Scheduling details
 
-**Features:**
-- [Image Cache System](Image-Cache-System) - Cache feature details
-- [Display Daemon](Display-Daemon-and-CEC-Control) - Daemon details
-- [Scheduler](Scheduler) - Scheduling details
-- [Features Overview](Features-Overview) - All features
-
-**Stay current!** 📦
-
+**Stay updated!** 📋✨

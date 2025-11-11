@@ -10,103 +10,95 @@ Programmatic access to Glowworm for automation and integrations.
 2. [Authentication](#authentication)
 3. [Common Endpoints](#common-endpoints)
 4. [Response Format](#response-format)
-5. [Error Handling](#error-handling)
-6. [Rate Limiting](#rate-limiting)
-7. [Examples](#examples)
+5. [Rate Limits](#rate-limits)
+6. [Examples](#examples)
+7. [WebSocket API](#websocket-api)
 
 ---
 
 ## Overview
 
-Glowworm provides a RESTful API for programmatic control and automation.
+Glowworm provides a RESTful API for programmatic access.
 
-**Base URL:**
-```
-http://YOUR_SERVER_IP:8001/api
-```
+**Base URLs:**
+- Backend API: `http://YOUR_SERVER:8001/api`
+- Frontend (proxied): `http://YOUR_SERVER:3003/api`
+
+**Use frontend URL** for external access (handles CORS, proxying)
 
 **API Features:**
-- RESTful design (standard HTTP methods)
-- JSON request/response format
+- RESTful design
+- JSON request/response
 - Cookie-based authentication
-- WebSocket support for real-time updates
-- Rate limiting for protection
-
-**Common Use Cases:**
-- Automate image uploads
-- Create playlists programmatically
-- Monitor system status
-- Integrate with other systems
-- Build custom frontends
+- WebSocket for real-time updates
+- Rate limiting protection
 
 ---
 
 ## Authentication
 
-### Cookie-Based Authentication
+### Session-Based (Admin Panel)
 
-**Most endpoints require authentication via session cookie.**
+**Login via web interface:**
+```
+POST /api/auth/login
+Content-Type: application/json
 
-#### Login to Get Session
-
-**Endpoint:** `POST /api/auth/login`
-
-**Request:**
-```bash
-curl -X POST http://localhost:8001/api/auth/login \
-  -H "Content-Type: application/json" \
-  -c cookies.txt \
-  -d '{
-    "username": "admin",
-    "password": "your-password"
-  }'
+{
+  "username": "admin",
+  "password": "your-password"
+}
 ```
 
 **Response:**
 ```json
 {
-  "success": true,
+  "message": "Login successful",
   "user": {
     "id": 1,
     "username": "admin",
-    "role": "super_admin",
-    "display_name": "Administrator"
-  },
-  "message": "Login successful"
+    "role": "super_admin"
+  }
 }
 ```
 
-**Cookie stored in:** `cookies.txt`
+**Session cookie** returned in Set-Cookie header - include in subsequent requests.
 
 ---
 
-#### Using Session Cookie
+### Device Token (Display Devices)
 
-**Subsequent requests:**
+**Display devices use token authentication:**
+
+```
+GET /api/display-devices/status
+Cookie: device_token=9P9P
+```
+
+**Token obtained during registration:**
+- Display opens `/display` endpoint
+- Generates random 4-character code
+- Admin authorizes → token stored in cookie
+
+---
+
+### Using cURL with Session
+
+**Login and save cookie:**
 ```bash
-curl -X GET http://localhost:8001/api/playlists \
+curl -X POST http://localhost:3003/api/auth/login \
+  -H "Content-Type: application/json" \
+  -d '{"username":"admin","password":"your-password"}' \
+  -c cookies.txt
+
+# Cookie saved to cookies.txt
+```
+
+**Use cookie in subsequent requests:**
+```bash
+curl http://localhost:3003/api/playlists \
   -b cookies.txt
 ```
-
-**The `-b cookies.txt` includes the session cookie for authentication.**
-
----
-
-### Device Token Authentication
-
-**Display devices use device tokens instead of user sessions.**
-
-**Endpoint pattern:**
-```
-/api/images/{id}/smart?device_token=9P9P
-/api/playlists/public?device_token=9P9P
-```
-
-**Getting device token:**
-1. Register display device
-2. Authorize in admin panel
-3. Token shown in Displays page
-4. Include in query parameters
 
 ---
 
@@ -114,32 +106,23 @@ curl -X GET http://localhost:8001/api/playlists \
 
 ### Playlists
 
-#### List All Playlists
-
-**Endpoint:** `GET /api/playlists`
-
-**Authentication:** Required (cookie)
-
-**Example:**
-```bash
-curl -X GET http://localhost:8001/api/playlists \
-  -b cookies.txt
+**List all playlists:**
+```
+GET /api/playlists
 ```
 
 **Response:**
 ```json
 {
-  "success": true,
   "playlists": [
     {
       "id": 1,
       "name": "Family Photos",
       "slug": "family-photos",
-      "is_default": true,
+      "image_count": 88,
       "display_time_seconds": 30,
       "display_mode": "ken_burns_plus",
-      "image_count": 88,
-      "created_at": "2025-11-10T12:00:00Z"
+      "created_at": "2025-11-10T15:30:00Z"
     }
   ]
 }
@@ -147,120 +130,19 @@ curl -X GET http://localhost:8001/api/playlists \
 
 ---
 
-#### Get Specific Playlist
-
-**Endpoint:** `GET /api/playlists/{id}`
-
-**Example:**
-```bash
-curl -X GET http://localhost:8001/api/playlists/1 \
-  -b cookies.txt
+**Get specific playlist:**
+```
+GET /api/playlists/{id}
 ```
 
-**Response:**
-```json
-{
-  "success": true,
-  "playlist": {
-    "id": 1,
-    "name": "Family Photos",
-    "slug": "family-photos",
-    "sequence": [665, 658, 647, ...],
-    "display_time_seconds": 30,
-    "display_mode": "ken_burns_plus",
-    "images": [
-      {
-        "id": 665,
-        "filename": "IMG_5106.jpeg",
-        "width": 1704,
-        "height": 1278,
-        "url": "/api/images/665"
-      },
-      ...
-    ]
-  }
-}
+**Get playlist images:**
+```
+GET /api/playlists/{id}/images
 ```
 
----
-
-#### Create Playlist
-
-**Endpoint:** `POST /api/playlists`
-
-**Authentication:** Required
-
-**Request:**
-```bash
-curl -X POST http://localhost:8001/api/playlists \
-  -b cookies.txt \
-  -H "Content-Type: application/json" \
-  -d '{
-    "name": "Summer Vacation",
-    "display_time_seconds": 25,
-    "display_mode": "ken_burns_plus",
-    "show_image_info": false,
-    "show_exif_date": true
-  }'
+**Get image manifest (for caching):**
 ```
-
-**Response:**
-```json
-{
-  "success": true,
-  "playlist": {
-    "id": 2,
-    "name": "Summer Vacation",
-    "slug": "summer-vacation",
-    ...
-  },
-  "message": "Playlist created successfully"
-}
-```
-
----
-
-#### Update Playlist
-
-**Endpoint:** `PUT /api/playlists/{id}`
-
-**Request:**
-```bash
-curl -X PUT http://localhost:8001/api/playlists/1 \
-  -b cookies.txt \
-  -H "Content-Type: application/json" \
-  -d '{
-    "name": "Updated Name",
-    "display_time_seconds": 35,
-    "display_mode": "soft_glow"
-  }'
-```
-
----
-
-#### Delete Playlist
-
-**Endpoint:** `DELETE /api/playlists/{id}`
-
-**Request:**
-```bash
-curl -X DELETE http://localhost:8001/api/playlists/1 \
-  -b cookies.txt
-```
-
----
-
-#### Get Image Manifest (For Caching)
-
-**Endpoint:** `GET /api/playlists/{id}/images/manifest`
-
-**Authentication:** Public (no auth required)
-
-**Purpose:** Cache preloading on display devices
-
-**Example:**
-```bash
-curl -X GET http://localhost:8001/api/playlists/1/images/manifest
+GET /api/playlists/{id}/images/manifest
 ```
 
 **Response:**
@@ -268,7 +150,6 @@ curl -X GET http://localhost:8001/api/playlists/1/images/manifest
 {
   "success": true,
   "playlist_id": 1,
-  "playlist_name": "Family Photos",
   "manifest": [
     {
       "id": "665",
@@ -276,10 +157,9 @@ curl -X GET http://localhost:8001/api/playlists/1/images/manifest
       "filename": "IMG_5106.jpeg",
       "mime_type": "image/jpeg",
       "file_size": 1944622,
-      "checksum": "a1a78e4fb0c24249b2ba21d8338b6d63",
+      "checksum": "a1a78e4f...",
       "updated_at": "2025-11-10T15:30:00Z"
-    },
-    ...
+    }
   ],
   "count": 88,
   "total_size": 381600000
@@ -288,118 +168,96 @@ curl -X GET http://localhost:8001/api/playlists/1/images/manifest
 
 ---
 
-### Images
-
-#### Upload Image
-
-**Endpoint:** `POST /api/images`
-
-**Authentication:** Required
-
-**Request:** (multipart/form-data)
-```bash
-curl -X POST http://localhost:8001/api/images \
-  -b cookies.txt \
-  -F "file=@/path/to/image.jpg" \
-  -F "album_id=1"
+**Create playlist:**
 ```
+POST /api/playlists
+Content-Type: application/json
 
-**Response:**
-```json
 {
-  "success": true,
-  "image": {
-    "id": 750,
-    "filename": "abc123def456.jpeg",
-    "original_filename": "image.jpg",
-    "width": 4032,
-    "height": 3024,
-    "file_size": 3500000,
-    "mime_type": "image/jpeg",
-    "file_hash": "a1b2c3d4e5f6...",
-    "uploaded_at": "2025-11-10T16:00:00Z"
-  },
-  "message": "Image uploaded successfully"
+  "name": "New Playlist",
+  "display_time_seconds": 30,
+  "display_mode": "default"
 }
 ```
 
----
+**Update playlist:**
+```
+PUT /api/playlists/{id}
+Content-Type: application/json
 
-#### Get Image (Smart Endpoint)
-
-**Endpoint:** `GET /api/images/{id}/smart?device_token={token}`
-
-**Authentication:** Device token required
-
-**Returns:** Device-optimized image
-
-**Example:**
-```bash
-curl -X GET "http://localhost:8001/api/images/665/smart?device_token=9P9P" \
-  --output image.jpg
+{
+  "name": "Updated Name",
+  "display_time_seconds": 45
+}
 ```
 
-**Behavior:**
-- Detects device resolution from request headers
-- Returns appropriately-sized variant
-- Caches result
-- JPEG format (converted if needed)
+**Delete playlist:**
+```
+DELETE /api/playlists/{id}
+```
 
 ---
 
-#### List Images
+### Images
 
-**Endpoint:** `GET /api/images?limit=50&offset=0`
+**List images:**
+```
+GET /api/images
+```
 
-**Authentication:** Required
-
-**Query Parameters:**
-- `limit` - Number of results (default: 50, max: 100)
-- `offset` - Pagination offset
+**Query parameters:**
 - `album_id` - Filter by album
+- `playlist_id` - Filter by playlist
+- `limit` - Results per page (default: 100)
+- `offset` - Pagination offset
 
-**Example:**
+**Upload image:**
+```
+POST /api/images
+Content-Type: multipart/form-data
+
+Form fields:
+- file: <image file>
+- album_id: <optional album ID>
+```
+
+**Example with cURL:**
 ```bash
-curl -X GET "http://localhost:8001/api/images?limit=20&album_id=1" \
-  -b cookies.txt
+curl -X POST http://localhost:3003/api/images \
+  -b cookies.txt \
+  -F "file=@/path/to/photo.jpg" \
+  -F "album_id=5"
 ```
 
 ---
 
-#### Delete Image
-
-**Endpoint:** `DELETE /api/images/{id}`
-
-**Authentication:** Required
-
-**Request:**
-```bash
-curl -X DELETE http://localhost:8001/api/images/665 \
-  -b cookies.txt
+**Get image details:**
+```
+GET /api/images/{id}
 ```
 
-**Warning:** Permanent deletion!
+**Get optimized image:**
+```
+GET /api/images/{id}/smart?device_token=TOKEN
+```
+
+**Delete image:**
+```
+DELETE /api/images/{id}
+```
 
 ---
 
 ### Display Devices
 
-#### List Devices
-
-**Endpoint:** `GET /api/display-devices`
-
-**Authentication:** Required (admin)
-
-**Example:**
-```bash
-curl -X GET http://localhost:8001/api/display-devices \
-  -b cookies.txt
+**List all devices:**
+```
+GET /api/display-devices
 ```
 
 **Response:**
 ```json
 {
-  "success": true,
   "devices": [
     {
       "id": 12,
@@ -407,10 +265,8 @@ curl -X GET http://localhost:8001/api/display-devices \
       "device_name": "Living Room Display",
       "status": "authorized",
       "playlist_id": 1,
-      "resolution": "1080x1920",
-      "last_seen": "2025-11-10T16:00:00Z",
-      "user_agent": "Mozilla/5.0...",
-      "created_at": "2025-11-01T10:00:00Z"
+      "screen_resolution": "1080x1920",
+      "last_seen": "2025-11-10T15:45:00Z"
     }
   ]
 }
@@ -418,108 +274,123 @@ curl -X GET http://localhost:8001/api/display-devices \
 
 ---
 
-#### Get Device Status
-
-**Endpoint:** `GET /api/display-devices/status`
-
-**Authentication:** Device cookie (automatic from browser)
-
-**Purpose:** Display devices check their own status
-
-**Example:**
-```bash
-curl -X GET http://localhost:8001/api/display-devices/status \
-  -b device-cookies.txt
+**Get device status (display devices):**
+```
+GET /api/display-devices/status
+Cookie: device_token=9P9P
 ```
 
-**Response:**
-```json
+**Authorize device (admin):**
+```
+POST /api/display-devices/{id}/authorize
+Content-Type: application/json
+
 {
-  "id": 12,
-  "device_token": "9P9P",
-  "status": "authorized",
-  "playlist_id": 1,
-  "playlist_name": "Family Photos"
+  "device_name": "Office Display",
+  "playlist_id": 1
 }
 ```
 
----
+**Send command to device:**
+```
+POST /api/display-devices/{id}/command
+Content-Type: application/json
 
-#### Update Device
-
-**Endpoint:** `PUT /api/display-devices/{id}`
-
-**Authentication:** Required (admin)
-
-**Request:**
-```bash
-curl -X PUT http://localhost:8001/api/display-devices/12 \
-  -b cookies.txt \
-  -H "Content-Type: application/json" \
-  -d '{
-    "device_name": "Updated Name",
-    "playlist_id": 2,
-    "status": "authorized"
-  }'
+{
+  "command": "refresh_browser"
+}
 ```
 
 ---
 
 ### Scheduler
 
-#### List Schedules
+**List schedules:**
+```
+GET /api/scheduler
+```
 
-**Endpoint:** `GET /api/scheduler`
+**Create playlist schedule:**
+```
+POST /api/scheduler
+Content-Type: application/json
 
-**Authentication:** Required
+{
+  "name": "Workday Schedule",
+  "schedule_type": "recurring",
+  "days_of_week": [1,2,3,4,5],  // Mon-Fri (1=Mon, 7=Sun)
+  "start_time": "09:00",
+  "end_time": "17:00",
+  "playlist_id": 1,
+  "device_ids": [12],
+  "priority": 1,
+  "enabled": true
+}
+```
 
-**Example:**
-```bash
-curl -X GET http://localhost:8001/api/scheduler \
-  -b cookies.txt
+**Create specific date schedule:**
+```
+POST /api/scheduler
+Content-Type: application/json
+
+{
+  "name": "Christmas Photos",
+  "schedule_type": "specific_date",
+  "date": "2025-12-25",
+  "recurring_annually": true,
+  "playlist_id": 5,
+  "device_ids": [12, 13, 14],
+  "priority": 10,
+  "enabled": true
+}
 ```
 
 ---
 
-#### Create Schedule
-
-**Endpoint:** `POST /api/scheduler`
-
-**Authentication:** Required
-
-**Request:**
-```bash
-curl -X POST http://localhost:8001/api/scheduler \
-  -b cookies.txt \
-  -H "Content-Type: application/json" \
-  -d '{
-    "name": "Workday Schedule",
-    "schedule_type": "recurring",
-    "days_of_week": [1,2,3,4,5],
-    "start_time": "09:00",
-    "end_time": "17:00",
-    "playlist_id": 1,
-    "device_ids": [12],
-    "priority": 1,
-    "enabled": true
-  }'
+**Delete schedule:**
+```
+DELETE /api/scheduler/{id}
 ```
 
-**days_of_week:** 0=Sunday, 1=Monday, ..., 6=Saturday
+---
+
+### Device Actions (Daemon)
+
+**List device actions:**
+```
+GET /api/scheduler-actions
+```
+
+**Create device action:**
+```
+POST /api/scheduler-actions
+Content-Type: application/json
+
+{
+  "name": "Office Open",
+  "action_type": "power_on",
+  "schedule_type": "recurring",
+  "days_of_week": [1,2,3,4,5],
+  "start_time": "08:00",
+  "device_ids": [12],
+  "catch_up_window_minutes": 10,
+  "priority": 1,
+  "enabled": true
+}
+```
+
+**Action types:**
+- `power_on` - Turn display on via CEC
+- `power_off` - Turn display off via CEC
+- `switch_input` - Change HDMI input
 
 ---
 
 ### System
 
-#### Health Check
-
-**Endpoint:** `GET /api/health`
-
-**Authentication:** None (public)
-
-**Example:**
-```bash
-curl -X GET http://localhost:8001/api/health
+**Health check:**
+```
+GET /api/health
 ```
 
 **Response:**
@@ -527,42 +398,13 @@ curl -X GET http://localhost:8001/api/health
 {
   "status": "healthy",
   "database": "connected",
-  "version": "1.0.0",
-  "uptime": 86400
+  "version": "1.0.0"
 }
 ```
 
----
-
-#### Get Settings
-
-**Endpoint:** `GET /api/settings`
-
-**Authentication:** Required
-
-**Example:**
-```bash
-curl -X GET http://localhost:8001/api/settings \
-  -b cookies.txt
+**System settings:**
 ```
-
----
-
-#### Update Settings
-
-**Endpoint:** `PUT /api/settings`
-
-**Authentication:** Required (admin)
-
-**Request:**
-```bash
-curl -X PUT http://localhost:8001/api/settings \
-  -b cookies.txt \
-  -H "Content-Type: application/json" \
-  -d '{
-    "default_display_time_seconds": 35,
-    "server_base_url": "http://192.168.1.100:8001"
-  }'
+GET /api/settings
 ```
 
 ---
@@ -574,18 +416,16 @@ curl -X PUT http://localhost:8001/api/settings \
 **Standard format:**
 ```json
 {
-  "success": true,
+  "message": "Success message",
   "data": { ... },
-  "message": "Operation successful"
+  "status_code": 200
 }
 ```
 
-**Or:**
+**Or simplified:**
 ```json
 {
-  "success": true,
-  "playlists": [ ... ],  // Resource-specific key
-  "message": "Playlists retrieved"
+  "playlists": [ ... ]
 }
 ```
 
@@ -593,293 +433,257 @@ curl -X PUT http://localhost:8001/api/settings \
 
 ### Error Response
 
-**Standard format:**
+**Format:**
 ```json
 {
-  "detail": "Error message here",
+  "detail": "Error message",
   "status_code": 400
 }
 ```
 
-**Or:**
-```json
-{
-  "success": false,
-  "error": "Detailed error message",
-  "message": "Operation failed"
-}
-```
+**Common status codes:**
+- `200` - Success
+- `201` - Created
+- `400` - Bad Request (validation error)
+- `401` - Unauthorized (not logged in)
+- `403` - Forbidden (insufficient permissions)
+- `404` - Not Found
+- `422` - Unprocessable Entity (validation error)
+- `500` - Internal Server Error
 
 ---
 
-## Error Handling
+## Rate Limits
 
-### Common HTTP Status Codes
-
-| Code | Meaning | Common Cause |
-|------|---------|--------------|
-| 200 | OK | Request successful |
-| 201 | Created | Resource created successfully |
-| 400 | Bad Request | Invalid request data |
-| 401 | Unauthorized | Not logged in or invalid token |
-| 403 | Forbidden | Insufficient permissions |
-| 404 | Not Found | Resource doesn't exist |
-| 409 | Conflict | Duplicate resource |
-| 422 | Unprocessable Entity | Validation error |
-| 500 | Internal Server Error | Server error |
-| 503 | Service Unavailable | Server overloaded |
-
----
-
-### Error Examples
-
-**401 Unauthorized:**
-```json
-{
-  "detail": "Not authenticated",
-  "status_code": 401
-}
-```
-
-**Solution:** Login first to get session cookie
-
----
-
-**404 Not Found:**
-```json
-{
-  "detail": "Playlist not found",
-  "status_code": 404
-}
-```
-
-**Solution:** Check resource ID is correct
-
----
-
-**409 Conflict:**
-```json
-{
-  "detail": "Image with this hash already exists",
-  "duplicate_image_id": 123
-}
-```
-
-**Solution:** Image already uploaded (duplicate detection)
-
----
-
-## Rate Limiting
-
-### Limits by Endpoint
-
-**Most endpoints:** 1000 requests/hour per user
-
-**Special limits:**
+### Endpoint Limits
 
 | Endpoint | Limit | Window |
 |----------|-------|--------|
-| `/api/device-daemon/*` | 20 req/min | Per device |
-| `/api/images` (upload) | 100 req/hour | Per user |
-| `/api/auth/login` | 10 req/min | Per IP |
+| /api/device-daemon/* | 20 requests | per minute |
+| /api/images (POST) | 100 requests | per hour |
+| /api/* (general) | 1000 requests | per hour |
 
----
-
-### Rate Limit Response
-
-**When limit exceeded:**
-
-**Status:** 429 Too Many Requests
-
-**Response:**
-```json
-{
-  "detail": "Rate limit exceeded",
-  "retry_after": 60
-}
+**Rate limit headers:**
+```
+X-RateLimit-Limit: 20
+X-RateLimit-Remaining: 15
+X-RateLimit-Reset: 1699565400
 ```
 
-**Solution:** Wait `retry_after` seconds before retrying
+**Exceeded response:**
+```json
+{
+  "detail": "Rate limit exceeded. Try again in 45 seconds.",
+  "status_code": 429
+}
+```
 
 ---
 
 ## Examples
 
-### Example 1: Bulk Image Upload
+### Python Example
 
-**Python script:**
+**Upload images programmatically:**
 
 ```python
 import requests
-import glob
+from pathlib import Path
+
+# Base URL
+BASE_URL = "http://192.168.1.100:3003/api"
 
 # Login
 session = requests.Session()
 login_response = session.post(
-    'http://192.168.1.100:8001/api/auth/login',
-    json={'username': 'admin', 'password': 'your-password'}
+    f"{BASE_URL}/auth/login",
+    json={"username": "admin", "password": "your-password"}
 )
+print("Logged in:", login_response.json())
 
-if not login_response.json()['success']:
-    print("Login failed!")
-    exit(1)
-
-# Upload all images in directory
-image_files = glob.glob('/path/to/photos/*.jpg')
-
-for image_path in image_files:
-    with open(image_path, 'rb') as f:
-        files = {'file': f}
-        data = {'album_id': 1}  # Optional
-        
-        response = session.post(
-            'http://192.168.1.100:8001/api/images',
-            files=files,
-            data=data
-        )
-        
-        if response.json()['success']:
-            print(f"✅ Uploaded: {image_path}")
-        else:
-            print(f"❌ Failed: {image_path} - {response.json().get('error')}")
-
-print("Upload complete!")
-```
-
----
-
-### Example 2: Create Playlist from API
-
-**Python script:**
-
-```python
-import requests
-
-# Login
-session = requests.Session()
-session.post(
-    'http://192.168.1.100:8001/api/auth/login',
-    json={'username': 'admin', 'password': 'your-password'}
-)
-
-# Create playlist
-playlist_response = session.post(
-    'http://192.168.1.100:8001/api/playlists',
-    json={
-        'name': 'API Created Playlist',
-        'display_time_seconds': 30,
-        'display_mode': 'ken_burns_plus'
-    }
-)
-
-playlist_id = playlist_response.json()['playlist']['id']
-print(f"Created playlist ID: {playlist_id}")
-
-# Get all images
-images_response = session.get('http://192.168.1.100:8001/api/images')
-image_ids = [img['id'] for img in images_response.json()['images']]
-
-# Add images to playlist
-for image_id in image_ids[:50]:  # First 50 images
-    session.post(
-        f'http://192.168.1.100:8001/api/playlists/{playlist_id}/images',
-        json={'image_id': image_id}
+# Upload image
+image_path = Path("/path/to/photo.jpg")
+with open(image_path, 'rb') as f:
+    upload_response = session.post(
+        f"{BASE_URL}/images",
+        files={"file": (image_path.name, f, "image/jpeg")},
+        data={"album_id": 5}
     )
+print("Upload result:", upload_response.json())
 
-print(f"Added {min(50, len(image_ids))} images to playlist")
+# List playlists
+playlists = session.get(f"{BASE_URL}/playlists").json()
+print("Playlists:", playlists)
+
+# Create new playlist
+new_playlist = session.post(
+    f"{BASE_URL}/playlists",
+    json={
+        "name": "API Created Playlist",
+        "display_time_seconds": 30,
+        "display_mode": "ken_burns_plus"
+    }
+).json()
+print("Created playlist:", new_playlist)
 ```
 
 ---
 
-### Example 3: Monitor System Status
+### JavaScript/Node.js Example
 
-**Bash script:**
-
-```bash
-#!/bin/bash
-
-# Login and save cookie
-curl -X POST http://192.168.1.100:8001/api/auth/login \
-  -H "Content-Type: application/json" \
-  -c cookies.txt \
-  -d '{"username":"admin","password":"your-password"}'
-
-# Get health status
-echo "System Health:"
-curl -s http://192.168.1.100:8001/api/health | jq '.'
-
-# Get device status
-echo "\nDisplay Devices:"
-curl -s http://192.168.1.100:8001/api/display-devices \
-  -b cookies.txt | jq '.devices[] | {name, status, playlist}'
-
-# Get storage stats
-echo "\nStorage Statistics:"
-curl -s http://192.168.1.100:8001/api/storage/statistics \
-  -b cookies.txt | jq '.statistics'
-
-# Cleanup
-rm cookies.txt
-```
-
----
-
-### Example 4: Automated Playlist Rotation
-
-**JavaScript (Node.js):**
+**Fetch playlists:**
 
 ```javascript
 const axios = require('axios');
 
-const api = axios.create({
-  baseURL: 'http://192.168.1.100:8001/api',
-  withCredentials: true  // Include cookies
-});
+const BASE_URL = 'http://192.168.1.100:3003/api';
 
-async function rotatePlaylist(deviceId, playlistIds) {
+async function main() {
   // Login
-  await api.post('/auth/login', {
+  const loginResponse = await axios.post(`${BASE_URL}/auth/login`, {
     username: 'admin',
     password: 'your-password'
+  }, {
+    withCredentials: true  // Important: Include cookies
   });
   
-  // Rotate through playlists every hour
-  let index = 0;
-  setInterval(async () => {
-    const playlistId = playlistIds[index % playlistIds.length];
-    
-    await api.put(`/display-devices/${deviceId}`, {
-      playlist_id: playlistId
-    });
-    
-    console.log(`Switched to playlist ${playlistId}`);
-    index++;
-  }, 3600000);  // Every hour
+  console.log('Logged in:', loginResponse.data);
+  
+  // Get session cookie
+  const cookies = loginResponse.headers['set-cookie'];
+  
+  // Fetch playlists
+  const playlistsResponse = await axios.get(`${BASE_URL}/playlists`, {
+    headers: {
+      Cookie: cookies[0]  // Pass session cookie
+    }
+  });
+  
+  console.log('Playlists:', playlistsResponse.data);
+  
+  // Create schedule
+  const scheduleResponse = await axios.post(`${BASE_URL}/scheduler`, {
+    name: 'API Test Schedule',
+    schedule_type: 'recurring',
+    days_of_week: [1,2,3,4,5],
+    start_time: '09:00',
+    playlist_id: 1,
+    device_ids: [12],
+    priority: 1,
+    enabled: true
+  }, {
+    headers: {
+      Cookie: cookies[0]
+    }
+  });
+  
+  console.log('Schedule created:', scheduleResponse.data);
 }
 
-// Usage
-rotatePlaylist(12, [1, 2, 3]);  // Rotate between playlists 1, 2, 3
+main();
 ```
 
 ---
 
-### Example 5: Query Image Metadata
+### cURL Examples
 
-**cURL with jq processing:**
+**Complete workflow:**
 
 ```bash
+#!/bin/bash
+
+BASE_URL="http://localhost:3003/api"
+COOKIES="cookies.txt"
+
 # Login
-curl -X POST http://localhost:8001/api/auth/login \
-  -c cookies.txt \
+curl -X POST "$BASE_URL/auth/login" \
   -H "Content-Type: application/json" \
-  -d '{"username":"admin","password":"your-password"}'
+  -d '{"username":"admin","password":"your-password"}' \
+  -c $COOKIES
 
-# Get all images and filter by EXIF date
-curl -s http://localhost:8001/api/images \
-  -b cookies.txt | \
-  jq '.images[] | select(.exif.DateTimeOriginal | startswith("2025:07")) | {id, filename, date: .exif.DateTimeOriginal}'
+# List playlists
+curl "$BASE_URL/playlists" \
+  -b $COOKIES
 
-# Output: All images from July 2025
+# Upload image
+curl -X POST "$BASE_URL/images" \
+  -b $COOKIES \
+  -F "file=@/path/to/photo.jpg" \
+  -F "album_id=5"
+
+# Create playlist
+curl -X POST "$BASE_URL/playlists" \
+  -b $COOKIES \
+  -H "Content-Type: application/json" \
+  -d '{
+    "name": "API Playlist",
+    "display_time_seconds": 30
+  }'
+
+# Get playlist with ID 1
+curl "$BASE_URL/playlists/1" \
+  -b $COOKIES
+
+# Delete cookies when done
+rm $COOKIES
+```
+
+---
+
+### Bulk Upload Script
+
+**Python script to upload entire directory:**
+
+```python
+import requests
+from pathlib import Path
+
+BASE_URL = "http://192.168.1.100:3003/api"
+IMAGE_DIR = Path("/path/to/photos")
+
+# Login
+session = requests.Session()
+session.post(
+    f"{BASE_URL}/auth/login",
+    json={"username": "admin", "password": "your-password"}
+)
+
+# Get or create album
+album_response = session.post(
+    f"{BASE_URL}/albums",
+    json={"name": "Bulk Upload 2025"}
+)
+album_id = album_response.json()["id"]
+
+# Upload all images in directory
+supported_formats = {'.jpg', '.jpeg', '.png', '.heic', '.gif', '.webp'}
+uploaded = 0
+failed = 0
+
+for image_file in IMAGE_DIR.iterdir():
+    if image_file.suffix.lower() not in supported_formats:
+        continue
+    
+    try:
+        with open(image_file, 'rb') as f:
+            response = session.post(
+                f"{BASE_URL}/images",
+                files={"file": (image_file.name, f, "image/jpeg")},
+                data={"album_id": album_id}
+            )
+        
+        if response.ok:
+            uploaded += 1
+            print(f"✅ Uploaded: {image_file.name}")
+        else:
+            failed += 1
+            print(f"❌ Failed: {image_file.name} - {response.text}")
+    
+    except Exception as e:
+        failed += 1
+        print(f"❌ Error: {image_file.name} - {e}")
+
+print(f"\nResults: {uploaded} uploaded, {failed} failed")
 ```
 
 ---
@@ -888,18 +692,19 @@ curl -s http://localhost:8001/api/images \
 
 ### Device WebSocket
 
-**Endpoint:** `ws://YOUR_SERVER_IP:3003/api/ws/device`
-
-**Authentication:** Device token via cookie
-
 **Connect:**
 ```javascript
 const ws = new WebSocket('ws://192.168.1.100:3003/api/ws/device');
 
+// Set device token (if not in cookie)
 ws.onopen = () => {
-  console.log('Connected!');
+  ws.send(JSON.stringify({
+    type: 'device_auth',
+    device_token: '9P9P'
+  }));
 };
 
+// Receive messages
 ws.onmessage = (event) => {
   const message = JSON.parse(event.data);
   console.log('Received:', message);
@@ -907,15 +712,19 @@ ws.onmessage = (event) => {
   switch(message.type) {
     case 'playlist_update':
       // Reload playlist
+      loadPlaylist(message.data.playlist_id);
       break;
+    
     case 'command':
       // Execute command
       if (message.command === 'refresh_browser') {
         window.location.reload();
       }
       break;
+    
     case 'clear_cache':
-      // Clear IndexedDB cache
+      // Clear IndexedDB
+      await imageCacheService.clearCache();
       break;
   }
 };
@@ -925,21 +734,44 @@ ws.onmessage = (event) => {
 
 ### Admin WebSocket
 
-**Endpoint:** `ws://YOUR_SERVER_IP:3003/api/ws/admin`
-
-**Authentication:** Admin session cookie
-
-**Send Command:**
+**Connect:**
 ```javascript
 const ws = new WebSocket('ws://192.168.1.100:3003/api/ws/admin');
 
-ws.onopen = () => {
-  // Send refresh command to device
-  ws.send(JSON.stringify({
-    type: 'send_command',
-    device_token: '9P9P',
-    command: 'refresh_browser'
-  }));
+// Send command to device
+ws.send(JSON.stringify({
+  type: 'send_command',
+  device_token: '9P9P',
+  command: 'refresh_browser'
+}));
+
+// Clear device cache
+ws.send(JSON.stringify({
+  type: 'clear_cache',
+  device_token: '9P9P'
+}));
+```
+
+---
+
+**Receive device updates:**
+```javascript
+ws.onmessage = (event) => {
+  const message = JSON.parse(event.data);
+  
+  switch(message.type) {
+    case 'device_registered':
+      console.log('New device:', message.data);
+      break;
+    
+    case 'device_activity':
+      console.log('Device update:', message.data);
+      break;
+    
+    case 'scheduler:evaluated':
+      console.log('Schedule evaluated:', message.data);
+      break;
+  }
 };
 ```
 
@@ -949,108 +781,202 @@ ws.onopen = () => {
 
 ### Pagination
 
-**Large result sets:**
+**Large datasets:**
+```
+GET /api/images?limit=100&offset=0  (First 100)
+GET /api/images?limit=100&offset=100  (Next 100)
+GET /api/images?limit=100&offset=200  (Next 100)
+```
 
-```bash
-# Get first 50 images
-curl "http://localhost:8001/api/images?limit=50&offset=0" -b cookies.txt
-
-# Get next 50 images
-curl "http://localhost:8001/api/images?limit=50&offset=50" -b cookies.txt
-
-# Get images 100-150
-curl "http://localhost:8001/api/images?limit=50&offset=100" -b cookies.txt
+**Response includes pagination info:**
+```json
+{
+  "images": [ ... ],
+  "total": 1523,
+  "limit": 100,
+  "offset": 0,
+  "has_more": true
+}
 ```
 
 ---
 
 ### Filtering
 
-**Filter images by album:**
-```bash
-curl "http://localhost:8001/api/images?album_id=1&limit=100" -b cookies.txt
+**By album:**
+```
+GET /api/images?album_id=5
 ```
 
-**Filter playlists by name:**
-```bash
-curl "http://localhost:8001/api/playlists?search=vacation" -b cookies.txt
+**By playlist:**
+```
+GET /api/images?playlist_id=1
 ```
 
----
-
-### Batch Operations
-
-**Python example - Delete multiple images:**
-
-```python
-import requests
-
-session = requests.Session()
-session.post('http://192.168.1.100:8001/api/auth/login',
-            json={'username': 'admin', 'password': 'pass'})
-
-# Delete images 100-110
-for image_id in range(100, 111):
-    response = session.delete(
-        f'http://192.168.1.100:8001/api/images/{image_id}'
-    )
-    print(f"Deleted {image_id}: {response.json()['success']}")
+**By upload date:**
+```
+GET /api/images?uploaded_after=2025-01-01
+GET /api/images?uploaded_before=2025-12-31
 ```
 
 ---
 
-## Best Practices
+### Bulk Operations
 
-### Error Handling
+**Add multiple images to playlist:**
+```
+POST /api/playlists/{id}/images/bulk
+Content-Type: application/json
 
-**Always check response status:**
+{
+  "image_ids": [665, 658, 647, 718, 697]
+}
+```
+
+**Remove multiple images:**
+```
+DELETE /api/playlists/{id}/images/bulk
+Content-Type: application/json
+
+{
+  "image_ids": [665, 658]
+}
+```
+
+---
+
+## Integration Examples
+
+### Home Assistant
+
+**Control displays from Home Assistant:**
+
+```yaml
+# configuration.yaml
+rest_command:
+  glowworm_power_on:
+    url: "http://192.168.1.100:3003/api/device-daemon/command"
+    method: POST
+    headers:
+      Cookie: "session=YOUR_SESSION_COOKIE"
+    payload: '{"device_token":"9P9P","command":"power_on"}'
+  
+  glowworm_power_off:
+    url: "http://192.168.1.100:3003/api/device-daemon/command"
+    method: POST
+    headers:
+      Cookie: "session=YOUR_SESSION_COOKIE"
+    payload: '{"device_token":"9P9P","command":"power_off"}'
+
+# Automation
+automation:
+  - alias: "Turn on photo frame in morning"
+    trigger:
+      platform: time
+      at: "08:00:00"
+    action:
+      service: rest_command.glowworm_power_on
+```
+
+---
+
+### Cron Job Upload
+
+**Automated nightly upload from camera:**
+
+```bash
+#!/bin/bash
+# upload-today-photos.sh
+
+BASE_URL="http://192.168.1.100:3003/api"
+PHOTO_DIR="/mnt/camera/DCIM/$(date +%Y%m%d)"
+
+# Login
+curl -X POST "$BASE_URL/auth/login" \
+  -H "Content-Type: application/json" \
+  -d '{"username":"api-user","password":"secure-password"}' \
+  -c cookies.txt
+
+# Upload all photos from today
+for photo in "$PHOTO_DIR"/*.JPG; do
+  curl -X POST "$BASE_URL/images" \
+    -b cookies.txt \
+    -F "file=@$photo" \
+    -F "album_id=10"
+  echo "Uploaded: $photo"
+done
+
+rm cookies.txt
+```
+
+**Add to crontab:**
+```bash
+# Run at 11 PM daily
+0 23 * * * /path/to/upload-today-photos.sh
+```
+
+---
+
+### Node-RED Integration
+
+**Node-RED flow to trigger playlist change:**
+
+```json
+[
+  {
+    "id": "1",
+    "type": "inject",
+    "name": "8 AM Trigger",
+    "cron": "0 8 * * *"
+  },
+  {
+    "id": "2",
+    "type": "http request",
+    "method": "POST",
+    "url": "http://192.168.1.100:3003/api/display-devices/12/playlist",
+    "headers": {
+      "Cookie": "session=YOUR_COOKIE"
+    },
+    "payload": "{\"playlist_id\": 1}"
+  }
+]
+```
+
+---
+
+## Error Handling
+
+### Handling Errors Gracefully
+
+**Python example:**
 
 ```python
-response = requests.get('http://localhost:8001/api/playlists')
-
-if response.status_code == 200:
-    data = response.json()
-    if data.get('success'):
-        # Process data
-        playlists = data['playlists']
+try:
+    response = session.post(f"{BASE_URL}/images", files=files)
+    response.raise_for_status()  # Raises exception for 4xx/5xx
+    
+except requests.exceptions.HTTPError as e:
+    if e.response.status_code == 401:
+        print("Not authenticated - login required")
+    elif e.response.status_code == 429:
+        print("Rate limited - wait before retrying")
+    elif e.response.status_code == 422:
+        print("Validation error:", e.response.json())
     else:
-        print(f"Error: {data.get('error')}")
-elif response.status_code == 401:
-    print("Authentication required")
-elif response.status_code == 404:
-    print("Resource not found")
-else:
-    print(f"Unexpected error: {response.status_code}")
+        print("HTTP error:", e)
+        
+except requests.exceptions.ConnectionError:
+    print("Cannot connect to server - is it running?")
+    
+except requests.exceptions.Timeout:
+    print("Request timed out - slow network?")
 ```
 
 ---
 
-### Session Management
+### Retry Logic
 
-**Reuse session objects:**
-
-```python
-import requests
-
-# Create session once
-session = requests.Session()
-
-# Login once
-session.post(API_URL + '/auth/login', json=credentials)
-
-# Reuse for all requests (cookies persist)
-session.get(API_URL + '/playlists')
-session.post(API_URL + '/images', files=files)
-session.put(API_URL + '/playlists/1', json=data)
-
-# No need to pass cookies manually!
-```
-
----
-
-### Rate Limit Handling
-
-**Implement retry with backoff:**
+**Exponential backoff:**
 
 ```python
 import time
@@ -1058,244 +984,158 @@ import time
 def api_call_with_retry(func, max_retries=3):
     for attempt in range(max_retries):
         try:
-            response = func()
-            if response.status_code == 429:
-                retry_after = int(response.headers.get('Retry-After', 60))
-                print(f"Rate limited, waiting {retry_after}s...")
-                time.sleep(retry_after)
-                continue
-            return response
-        except Exception as e:
+            return func()
+        except requests.exceptions.RequestException as e:
             if attempt == max_retries - 1:
-                raise
-            time.sleep(2 ** attempt)  # Exponential backoff
-    return None
-```
-
----
-
-### Timeout Configuration
-
-**Set appropriate timeouts:**
-
-```python
-import requests
-
-# Short timeout for health checks
-requests.get('http://localhost:8001/api/health', timeout=5)
-
-# Longer timeout for uploads
-requests.post('http://localhost:8001/api/images', 
-              files=files, timeout=300)  # 5 minutes
-
-# No timeout for long operations
-requests.get('http://localhost:8001/api/some-long-task', timeout=None)
+                raise  # Final attempt failed
+            
+            wait_time = 2 ** attempt  # 1s, 2s, 4s
+            print(f"Retry {attempt + 1}/{max_retries} in {wait_time}s...")
+            time.sleep(wait_time)
 ```
 
 ---
 
 ## Security Considerations
 
-### Never Hardcode Credentials
+### API Security
 
-**Bad:**
+**Best practices:**
+
+✅ **Use HTTPS** in production (encrypt credentials)  
+✅ **Use environment variables** for credentials (not hardcoded)  
+✅ **Rotate passwords** regularly  
+✅ **Use dedicated API user** (not your personal admin account)  
+✅ **Log API access** (monitor for abuse)  
+✅ **Validate input** (don't trust client data)  
+✅ **Handle rate limits** gracefully  
+
+---
+
+### Storing Credentials
+
+**Don't do this:**
 ```python
-password = "admin123"  # ❌ Don't do this!
+# ❌ BAD - Hardcoded credentials
+PASSWORD = "my-password"
 ```
 
-**Good:**
+**Do this:**
 ```python
+# ✅ GOOD - Environment variable
 import os
-password = os.environ.get('GLOWWORM_PASSWORD')  # ✅ Use environment variables
+PASSWORD = os.environ.get('GLOWWORM_PASSWORD')
+
+# Or use python-dotenv
+from dotenv import load_dotenv
+load_dotenv()
+PASSWORD = os.getenv('GLOWWORM_PASSWORD')
+```
+
+**Or config file (outside git):**
+```python
+# config.ini (add to .gitignore!)
+[glowworm]
+username = admin
+password = secure-password
+
+# Python
+import configparser
+config = configparser.ConfigParser()
+config.read('config.ini')
+PASSWORD = config['glowworm']['password']
 ```
 
 ---
 
-### Use HTTPS in Production
+## API Versioning
 
-**Development:**
-```python
-api_url = "http://localhost:8001/api"  # OK for testing
+**Current:** No API versioning (v1 implied)
+
+**Future:** When v2 released:
+```
+GET /api/v1/playlists  (old version)
+GET /api/v2/playlists  (new version)
 ```
 
-**Production:**
-```python
-api_url = "https://photos.yourdomain.com/api"  # ✅ Always HTTPS
-verify_ssl = True  # ✅ Verify certificates
-```
-
----
-
-### Validate Input
-
-**Sanitize user input:**
-
-```python
-import re
-
-def sanitize_filename(filename):
-    # Remove path traversal attempts
-    filename = os.path.basename(filename)
-    # Remove special characters
-    filename = re.sub(r'[^a-zA-Z0-9._-]', '', filename)
-    return filename
-
-# Use sanitized filename in API calls
-```
+**For now:** Single unversioned API, changes are backward-compatible
 
 ---
 
 ## Limitations
 
-**Current API limitations:**
+**Current limitations:**
 
-- ❌ No API versioning yet (`/api/v1/...`)
-- ❌ No GraphQL support
-- ❌ No streaming uploads (large files upload slowly)
-- ❌ No bulk operations endpoint (must loop)
-- ❌ No webhook support (future feature)
+- **No batch upload endpoint** (must upload one-by-one)
+  - Workaround: Loop through files
+- **No image search** (by EXIF, tags, etc.)
+  - Workaround: Fetch all, filter client-side
+- **No webhook support** (for external notifications)
+  - Workaround: Poll for changes
+- **No GraphQL** (REST only)
+  - Workaround: Multiple REST calls
 
-**Planned improvements:**
-- [ ] API versioning
-- [ ] Bulk operations
-- [ ] Webhooks for events
-- [ ] GraphQL endpoint
-- [ ] OAuth2 tokens (vs cookies)
+**Planned improvements** in future releases.
 
 ---
 
-## Complete Endpoint Reference
+## Getting API Help
 
-### Authentication
-```
-POST   /api/auth/login          - Login (get session cookie)
-POST   /api/auth/logout         - Logout
-GET    /api/auth/me             - Get current user info
-```
+**Documentation:**
+- This guide (basic reference)
+- Backend code: `backend/api/` (FastAPI routes)
+- OpenAPI schema: `http://YOUR_SERVER:8001/docs` (interactive)
 
-### Images
+**Interactive API docs:**
 ```
-GET    /api/images              - List images (paginated)
-POST   /api/images              - Upload image
-GET    /api/images/{id}         - Get image metadata
-GET    /api/images/{id}/smart   - Get optimized image (public with token)
-PUT    /api/images/{id}         - Update image metadata
-DELETE /api/images/{id}         - Delete image
+http://YOUR_SERVER:8001/docs
 ```
 
-### Playlists
-```
-GET    /api/playlists                    - List playlists
-POST   /api/playlists                    - Create playlist
-GET    /api/playlists/{id}               - Get playlist details
-PUT    /api/playlists/{id}               - Update playlist
-DELETE /api/playlists/{id}               - Delete playlist
-GET    /api/playlists/{id}/images        - Get playlist images
-POST   /api/playlists/{id}/images        - Add image to playlist
-DELETE /api/playlists/{id}/images/{img_id} - Remove image from playlist
-GET    /api/playlists/{id}/images/manifest - Get cache manifest (public)
-```
+**Swagger UI** with:
+- All endpoints listed
+- Request/response examples
+- Try it out feature
+- Schema definitions
 
-### Display Devices
-```
-GET    /api/display-devices        - List all devices (admin)
-GET    /api/display-devices/status - Get own device status (device)
-POST   /api/display-devices        - Register new device
-PUT    /api/display-devices/{id}   - Update device
-DELETE /api/display-devices/{id}   - Delete device
-POST   /api/display-devices/{id}/refresh - Send refresh command
-POST   /api/display-devices/{id}/cache/clear - Send clear cache command
-```
-
-### Scheduler
-```
-GET    /api/scheduler         - List all schedules
-POST   /api/scheduler         - Create schedule
-GET    /api/scheduler/{id}    - Get schedule details
-PUT    /api/scheduler/{id}    - Update schedule
-DELETE /api/scheduler/{id}    - Delete schedule
-```
-
-### Albums
-```
-GET    /api/albums            - List albums
-POST   /api/albums            - Create album
-PUT    /api/albums/{id}       - Update album
-DELETE /api/albums/{id}       - Delete album
-```
-
-### System
-```
-GET    /api/health            - Health check (public)
-GET    /api/settings          - Get system settings
-PUT    /api/settings          - Update system settings
-```
+**Testing:**
+- Use Postman, Insomnia, or cURL
+- Check browser Network tab (DevTools)
+- Review backend logs for errors
 
 ---
 
-## Tools & Libraries
+## Summary
 
-### Recommended HTTP Clients
+The Glowworm API provides:
 
-**Python:**
-```python
-import requests  # ✅ Recommended
-import httpx     # ✅ Modern alternative
-```
+**✨ Features:**
+- RESTful design (standard HTTP methods)
+- JSON request/response (easy to parse)
+- Session-based auth (cookie authentication)
+- WebSocket real-time updates
+- Rate limiting (prevent abuse)
 
-**JavaScript/Node.js:**
-```javascript
-const axios = require('axios');  // ✅ Recommended
-const fetch = require('node-fetch');  // ✅ Built-in alternative
-```
+**🎯 Use Cases:**
+- Automated image uploads
+- Programmatic playlist creation
+- Schedule management
+- Display control
+- Monitoring and analytics
+- Third-party integrations
 
-**Command Line:**
-```bash
-curl  # ✅ Universal
-httpie  # ✅ User-friendly alternative
-```
-
----
-
-### Testing Tools
-
-**Postman:**
-- Import Glowworm API collection
-- Test endpoints interactively
-- Generate code snippets
-
-**Insomnia:**
-- Alternative to Postman
-- Clean interface
-- GraphQL support (future)
-
-**HTTPie:**
-```bash
-# More readable than curl
-http POST localhost:8001/api/auth/login username=admin password=pass
-http GET localhost:8001/api/playlists Cookie:session=...
-```
+**💡 Getting Started:**
+1. Login to get session cookie
+2. Use cookie in subsequent requests
+3. Check `/docs` endpoint for interactive reference
+4. Test with cURL before building automation
 
 ---
 
-## Next Steps
+## Related Documentation
 
-**Start Using API:**
-- **Login** - Get session cookie
-- **Explore** - Try endpoints with curl
-- **Automate** - Build your integration
-- **Monitor** - Watch for errors
+- **[User Guide](User-Guide)** - Manual operations (what API automates)
+- **[Configuration](Configuration)** - API server configuration
+- **[Security](Security-and-User-Management)** - API security best practices
+- **[Troubleshooting](Troubleshooting-and-FAQ)** - API errors
 
-**Related Documentation:**
-- **[User Guide](User-Guide)** - Web interface equivalent operations
-- **[Configuration](Configuration)** - API endpoint configuration
-- **[Security](Security-and-User-Management)** - API security
-- **[Troubleshooting](Troubleshooting-and-FAQ)** - API error solutions
-
-**Need more endpoints?**
-- Open feature request on GitHub
-- Contribute code (API is FastAPI - easy to extend)
-- Use browser DevTools to see what admin panel uses
-
-**Happy automating!** 🤖
-
+**Happy automating!** 🤖⚡

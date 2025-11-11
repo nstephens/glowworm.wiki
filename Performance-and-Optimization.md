@@ -1,6 +1,6 @@
 # Performance & Optimization
 
-Get the best performance from your Glowworm system.
+Tune Glowworm for optimal performance on your hardware.
 
 ---
 
@@ -10,8 +10,8 @@ Get the best performance from your Glowworm system.
 2. [Image Optimization](#image-optimization)
 3. [Database Optimization](#database-optimization)
 4. [Network Optimization](#network-optimization)
-5. [Monitoring Performance](#monitoring-performance)
-6. [Troubleshooting Performance Issues](#troubleshooting-performance-issues)
+5. [Frontend Performance](#frontend-performance)
+6. [Monitoring Performance](#monitoring-performance)
 
 ---
 
@@ -28,24 +28,28 @@ sudo nano /boot/firmware/config.txt
 **Add/modify:**
 ```bash
 [all]
-gpu_mem=128  # Default: 64, Recommended: 128-256
+# GPU memory (MB)
+gpu_mem=128  # Pi 4
+# Or
+gpu_mem=256  # Pi 5 (has more total RAM)
 ```
 
-**Recommendations:**
-- **Pi 3/4 (1-2GB RAM):** gpu_mem=128
-- **Pi 4 (4GB RAM):** gpu_mem=128 or 192
-- **Pi 5 (4-8GB RAM):** gpu_mem=128 or 256
-
-**Reboot to apply:**
+**Reboot:**
 ```bash
 sudo reboot
 ```
 
+**Verify:**
+```bash
+vcgencmd get_mem gpu
+# Should show: gpu=128M or gpu=256M
+```
+
 ---
 
-### Overclock (Pi 5)
+### Overclocking (Advanced)
 
-**Safe overclocking for better performance:**
+**Pi 5 overclock:**
 
 ```bash
 sudo nano /boot/firmware/config.txt
@@ -53,49 +57,51 @@ sudo nano /boot/firmware/config.txt
 
 **Add:**
 ```bash
-[all]
-# CPU overclock
-arm_freq=2400      # Default: 2000 MHz
+[pi5]
+arm_freq=2600      # CPU (default: 2400)
+gpu_freq=900       # GPU (default: 800)
+over_voltage=4     # Voltage increase (0-8 safe range)
 
-# GPU overclock
-gpu_freq=800       # Default: 750 MHz
-
-# Slight overvoltage for stability
-over_voltage=2     # Range: 0-8, 2 is conservative
-
-# Enable KMS driver
-dtoverlay=vc4-kms-v3d-pi5
+# Cooling required!
 ```
 
-**Monitor temperatures:**
+**Pi 4 overclock:**
+```bash
+[pi4]
+arm_freq=2000      # CPU (default: 1500)
+gpu_freq=600       # GPU (default: 500)
+over_voltage=6
+```
+
+**Monitor temperature:**
 ```bash
 watch -n 1 vcgencmd measure_temp
-# Should stay <80°C under load
+# Should stay < 75°C under load
+# If higher: Add heatsink/fan or reduce overclock
 ```
 
-**If too hot:**
-- Add heatsinks
-- Add fan
-- Reduce overclock
-- Improve airflow
+**Note:** Overclocking voids warranty and may reduce lifespan. Use at your own risk!
 
 ---
 
-### Display Resolution Optimization
+### Display Resolution
 
 **Use 1080p instead of 4K on Pi 4:**
 
-**Raspberry Pi OS configuration:**
+**Performance difference:**
+- 4K (3840×2160): 8.3 million pixels
+- 1080p (1920×1080): 2.1 million pixels
+- **4× less pixels = much better performance!**
+
+**Configure:**
+
+**Method 1: raspi-config**
 ```bash
 sudo raspi-config
+# Display Options → Resolution → 1920x1080
 ```
 
-**Navigate to:**
-```
-Display Options → Resolution → 1920x1080
-```
-
-**Or manually:**
+**Method 2: config.txt**
 ```bash
 sudo nano /boot/firmware/config.txt
 ```
@@ -106,16 +112,40 @@ hdmi_group=1
 hdmi_mode=16  # 1080p 60Hz
 ```
 
-**Performance impact:**
+**Reboot:**
+```bash
+sudo reboot
 ```
-4K (3840x2160): 4× pixels of 1080p
-CPU load: ~2-3× higher
-Recommended: Pi 5 only
 
-1080p (1920x1080): Sweet spot for Pi 4
-CPU load: Manageable
-Result: Smooth animations
+---
+
+### Browser Optimization
+
+**Chromium flags for better performance:**
+
+```bash
+nano ~/.config/openbox/autostart
 ```
+
+**Optimized flags:**
+```bash
+chromium-browser \
+  --kiosk \
+  --noerrdialogs \
+  --disable-infobars \
+  --no-first-run \
+  \
+  --disable-gpu-compositing \  # Software rendering (sometimes faster on Pi)
+  --enable-features=VaapiVideoDecoder \  # Hardware video decode
+  --disable-smooth-scrolling \  # Reduce animation overhead
+  --disable-software-rasterizer \  # Force GPU usage
+  --enable-accelerated-2d-canvas \  # GPU-accelerated canvas
+  --num-raster-threads=2 \  # Parallel rendering
+  \
+  "http://YOUR_SERVER:3003/display"
+```
+
+**Test different flags** - some may help, some may hurt depending on your specific Pi model and display.
 
 ---
 
@@ -124,135 +154,125 @@ Result: Smooth animations
 **Free up RAM and CPU:**
 
 ```bash
-# Disable Bluetooth (if not used)
+# Disable Bluetooth (if not needed)
 sudo systemctl disable bluetooth
 
-# Disable WiFi power management (if using WiFi)
-sudo iwconfig wlan0 power off
+# Disable WiFi (if using Ethernet)
+sudo systemctl disable wpa_supplicant
 
-# Disable ModemManager (if not using cellular)
+# Disable ModemManager
 sudo systemctl disable ModemManager
 
-# Disable avahi if not using mDNS
-sudo systemctl disable avahi-daemon
-```
+# Disable printing
+sudo systemctl disable cups
 
-**Check services:**
-```bash
-systemctl list-units --type=service --state=running
+# List all services
+systemctl list-unit-files --type=service --state=enabled
 ```
 
 ---
 
-### Browser Optimization
+### Memory Optimization
 
-**Chromium performance flags:**
+**Reduce memory usage:**
 
 ```bash
-# In autostart script
-chromium-browser \
-  --kiosk \
-  --disable-gpu-compositing \          # If GPU issues
-  --enable-features=VaapiVideoDecoder \ # Hardware video decode
-  --disable-software-rasterizer \       # Force hardware rendering
-  --disable-dev-shm-usage \            # Reduce memory usage
-  --disable-background-timer-throttling \ # Smooth animations
-  "http://YOUR_SERVER_IP:3003/display"
+# Disable unnecessary features
+sudo systemctl disable triggerhappy  # GPIO
+sudo systemctl disable hciuart  # Bluetooth UART
 ```
 
-**Memory optimization:**
+**Monitor memory:**
 ```bash
-# Limit Chromium cache
---disk-cache-size=104857600  # 100MB cache limit
+free -h
+# Want: "available" > 500MB for smooth operation
 ```
+
+**If low on memory:**
+- Use Pi OS Lite (no desktop environment on server)
+- Close DevTools on display (F12 uses RAM)
+- Reduce browser cache
+- Use simpler display mode (Default vs Ken Burns+)
 
 ---
 
 ## Image Optimization
 
-### Upload Optimization
+### Pre-Upload Optimization
 
-**Before uploading:**
+**Resize large images before upload:**
 
-**Resize large images:**
 ```bash
-# Install ImageMagick
-sudo apt install imagemagick
+# Using ImageMagick
+mogrify -resize 4000x4000\> -quality 90 *.jpg
 
-# Batch resize to 4K max
-for img in *.jpg; do
-  convert "$img" -resize '3840x3840>' -quality 90 "optimized-$img"
-done
+# Using Python (Pillow)
+from PIL import Image
+
+img = Image.open('large-photo.jpg')
+img.thumbnail((4000, 4000))
+img.save('optimized-photo.jpg', quality=90, optimize=True)
 ```
 
-**Recommended upload sizes:**
-- **4K displays:** 3840×2160 or less
-- **1080p displays:** 1920×1080 or less
-- **Don't upload:** 8K, 10K+ images (wasted space, slow processing)
+**Recommendations:**
+- **For 1080p displays:** 2000-3000px max dimension
+- **For 4K displays:** 4000-5000px max dimension
+- **Quality:** 85-90% JPEG compression
+- **Format:** JPEG for photos (smaller than PNG)
 
-**File size targets:**
-- **Acceptable:** 2-8MB per image
-- **Good:** 1-4MB per image
-- **Optimal:** <2MB per image (if quality acceptable)
-
----
-
-### Format Optimization
-
-**Best formats:**
-
-| Format | Quality | File Size | Compatibility | Recommendation |
-|--------|---------|-----------|---------------|----------------|
-| JPEG | Good-Excellent | Small-Medium | Universal | ✅ Best choice |
-| PNG | Lossless | Large | Universal | ⚠️ Use for transparency only |
-| HEIC | Excellent | Small | iPhone | ✅ Upload as-is (auto-converted) |
-| WebP | Excellent | Small | Modern browsers | ✅ Good choice |
-| AVIF | Excellent | Very Small | Newest browsers | ⚠️ Cutting edge |
-
-**Recommendation:** Stick with JPEG for best compatibility and size.
+**Benefits:**
+- Faster uploads
+- Less server storage
+- Faster variant generation
+- Better display performance
 
 ---
 
 ### Variant Generation
 
-**Generate resolution-specific variants:**
+**Generate resolution-specific versions:**
+
+**When to generate:**
+- After uploading large batch of images
+- When adding new display with different resolution
+- After creating new playlist
+
+**How:**
+```
+Admin Panel → System → Displays → "Generate Variants" button
+```
 
 **Benefits:**
 - 70% bandwidth savings (1080p vs 4K)
 - Faster loading on displays
-- Better image quality (resolution-matched)
+- Better quality (resolution-matched)
 
-**How to:**
-1. Admin Panel → System → Displays
-2. Click **"Generate Variants"** button
-3. Select resolutions to generate:
-   - Portrait 2K (1080×1920)
-   - Portrait 4K (2160×3840)
-   - Landscape 1080p (1920×1080)
-   - Landscape 2K (2560×1440)
-4. Wait for background processing (can take minutes for large libraries)
-5. ✅ Variants ready!
+**Storage cost:**
+```
+100 images × 4MB original = 400MB
++ 1080p variant: ~100MB
++ 2K variant: ~150MB
+Total: ~650MB (1.6× original)
 
-**Automatic selection:**
-- Display with 1080p screen → Gets 1080p variant
-- Display with 4K screen → Gets 4K variant
-- No manual selection needed!
+Worth it for performance gain!
+```
 
 ---
 
-### Thumbnail Usage
+### Thumbnail Quality
 
-**Thumbnails auto-generated on upload:**
-- Size: 400×400 pixels
-- Quality: 85% JPEG
-- Used in: Admin panel galleries
+**Adjust if thumbnails too large:**
 
-**Performance impact:**
-- Gallery loads 50× faster (thumbnails vs full images)
-- 50KB vs 2-5MB per image
-- Smoother scrolling, instant preview
+Backend code (requires rebuild):
 
-**Regenerate if needed:**
+```python
+# backend/services/image_processor.py
+
+THUMBNAIL_SIZE = (300, 300)  # Smaller (default: 400x400)
+THUMBNAIL_QUALITY = 75        # Lower quality (default: 85)
+```
+
+**Re-generate existing thumbnails:**
 ```bash
 docker compose exec backend python scripts/regenerate_thumbnails.py
 ```
@@ -261,97 +281,99 @@ docker compose exec backend python scripts/regenerate_thumbnails.py
 
 ## Database Optimization
 
-### Index Maintenance
+### Indexing
 
-**Check index usage:**
+**Glowworm auto-creates indexes, but verify:**
 
 ```bash
 docker compose exec mysql mysql -u root -p glowworm
 ```
 
+**Check indexes:**
 ```sql
--- Show table sizes
-SELECT 
-  table_name,
-  ROUND(((data_length + index_length) / 1024 / 1024), 2) AS "Size (MB)"
-FROM information_schema.TABLES
-WHERE table_schema = "glowworm"
-ORDER BY (data_length + index_length) DESC;
-
--- Show index usage
 SHOW INDEX FROM images;
 SHOW INDEX FROM playlists;
+SHOW INDEX FROM display_devices;
+```
+
+**Should have indexes on:**
+- `images.id` (primary key)
+- `images.playlist_id` (foreign key)
+- `images.filename` (lookups)
+- `playlists.id`, `playlists.slug`
+- `display_devices.device_token`
+
+**If missing, create:**
+```sql
+CREATE INDEX idx_images_playlist ON images(playlist_id);
+CREATE INDEX idx_images_filename ON images(filename);
 ```
 
 ---
 
-### Query Performance
+### Query Optimization
 
-**Slow query log:**
+**For large image libraries (50,000+):**
 
-**Enable:**
-```bash
-# Edit MySQL config in docker-compose.yml
-services:
-  mysql:
-    command: >
-      --slow_query_log=1
-      --slow_query_log_file=/var/log/mysql/slow.log
-      --long_query_time=1
+**Add composite indexes:**
+```sql
+-- Frequently queried together
+CREATE INDEX idx_images_playlist_status ON images(playlist_id, processing_status);
+CREATE INDEX idx_images_album_date ON images(album_id, uploaded_at);
 ```
 
-**Review slow queries:**
+**Analyze slow queries:**
 ```bash
-docker compose exec mysql tail -100 /var/log/mysql/slow.log
+# Enable slow query log
+docker compose exec mysql mysql -u root -p
+
+SET GLOBAL slow_query_log = 'ON';
+SET GLOBAL long_query_time = 2;  # Queries > 2 seconds
+
+# Location: /var/lib/mysql/slow-query.log
 ```
 
 ---
 
-### Cleanup Procedures
+### Database Cleanup
 
-**Remove orphaned data:**
-
-```bash
-# Access database
-docker compose exec mysql mysql -u root -p glowworm
-```
+**Remove old logs:**
 
 ```sql
--- Find images not in any playlist
-SELECT id, filename FROM images 
-WHERE id NOT IN (SELECT image_id FROM playlist_images);
+-- User activity logs (if enabled)
+DELETE FROM user_logs WHERE timestamp < DATE_SUB(NOW(), INTERVAL 90 DAY);
 
--- Find orphaned variants (if variants table exists)
-SELECT * FROM playlist_variants 
-WHERE playlist_id NOT IN (SELECT id FROM playlists);
-
--- Clean up old logs
-DELETE FROM user_logs WHERE created_at < DATE_SUB(NOW(), INTERVAL 90 DAY);
-```
-
----
-
-### Database Size Management
-
-**Monitor growth:**
-```bash
-docker compose exec mysql mysql -u root -p glowworm -e "
-  SELECT 
-    COUNT(*) as image_count,
-    ROUND(SUM(file_size) / 1024 / 1024, 2) as total_images_mb
-  FROM images;"
+-- Device command history (completed commands)
+DELETE FROM device_commands WHERE status='completed' AND created_at < DATE_SUB(NOW(), INTERVAL 30 DAY);
 ```
 
 **Optimize tables:**
 ```sql
 OPTIMIZE TABLE images;
 OPTIMIZE TABLE playlists;
-OPTIMIZE TABLE users;
+OPTIMIZE TABLE display_devices;
 ```
 
-**Vacuum (reclaim space):**
-- MySQL automatically handles this
-- Or run `OPTIMIZE TABLE` after large deletions
+---
+
+### Connection Pool Tuning
+
+**For high-traffic deployments:**
+
+Backend configuration (requires code change):
+
+```python
+# backend/models/database.py
+
+engine = create_engine(
+    DATABASE_URL,
+    pool_size=20,        # Connections in pool (default: 5)
+    max_overflow=10,     # Extra connections if busy
+    pool_timeout=30,     # Wait time for connection
+    pool_recycle=3600,   # Recycle hourly (prevent stale)
+    pool_pre_ping=True   # Verify connection before use
+)
+```
 
 ---
 
@@ -359,755 +381,791 @@ OPTIMIZE TABLE users;
 
 ### Cache Configuration
 
+**Service Worker cache:**
+
+`frontend/public/service-worker.js`:
+
+```javascript
+// Cache configuration
+const CACHE_NAME = 'glowworm-v1';
+const MAX_CACHE_SIZE = 100 * 1024 * 1024;  // 100MB
+
+// Cache duration
+const CACHE_DURATION = 24 * 60 * 60 * 1000;  // 24 hours
+```
+
 **Browser cache headers:**
 
-Glowworm sets appropriate cache headers automatically:
-
-```
-Static assets: Cache for 1 year
-Images: Cache for 1 day
-API responses: No cache
-```
-
-**Reverse proxy caching:**
-
+Nginx configuration:
 ```nginx
-# Nginx - Cache static assets
-location ~* \.(jpg|jpeg|png|gif|ico|css|js)$ {
-    expires 1y;
-    add_header Cache-Control "public, immutable";
+location /uploads/ {
+  expires 7d;
+  add_header Cache-Control "public, immutable";
 }
-
-# Don't cache API
-location /api/ {
-    add_header Cache-Control "no-store, no-cache, must-revalidate";
-}
-```
-
----
-
-### IndexedDB Cache
-
-**Already optimized by default:**
-- Parallel downloads (3 concurrent)
-- Rate limiting (5 images/second)
-- Adaptive throttling (adjusts to bandwidth)
-- LRU eviction (least recently used)
-
-**Monitor cache performance:**
-```javascript
-// Browser console on display
-const stats = await imageCacheService.getCacheStats();
-console.log('Cache efficiency:', 
-  stats.imageCount, 'images,',
-  (stats.totalSize / 1024 / 1024).toFixed(1), 'MB'
-);
 ```
 
 ---
 
 ### Bandwidth Optimization
 
-**Reduce network traffic:**
+**For slow connections or metered bandwidth:**
 
-**1. Enable variant generation:**
-- Smaller files for 1080p displays
-- ~70% bandwidth savings
+**1. Use variants:**
+- Generate resolution-specific versions
+- 70% less bandwidth for 1080p vs 4K
 
-**2. Use IndexedDB cache:**
-- Zero bandwidth after first load
-- Only manifest checks (10KB)
-
-**3. Compress uploads (before uploading):**
-```bash
-# Reduce file size before upload
-jpegoptim --max=85 *.jpg
+**2. Reduce upload concurrency:**
+```javascript
+// Upload one image at a time instead of parallel
+// Saves bandwidth, slower overall
 ```
 
-**4. Use wired Ethernet:**
-- WiFi: Variable, interference-prone
-- Ethernet: Consistent, faster, more reliable
+**3. Schedule updates during off-hours:**
+- Upload images at night (when bandwidth unused)
+- Generate variants during low-traffic periods
+
+**4. Compress images before upload:**
+```bash
+# Batch compress
+for img in *.jpg; do
+  convert "$img" -quality 85 -strip "compressed/$img"
+done
+```
 
 ---
 
-### CDN (Future)
+### WebSocket Optimization
 
-**Planned feature:** CloudFlare/CDN integration
-- Cache images on edge servers
-- Faster delivery worldwide
-- Reduced server load
-- Not yet implemented
+**Reduce heartbeat frequency (if bandwidth limited):**
+
+Backend code:
+```python
+# Increase heartbeat interval (default: 30s)
+HEARTBEAT_INTERVAL = 60  # 60 seconds
+```
+
+**Disable WebSocket entirely (if not needed):**
+- Manual refresh required for updates
+- Saves persistent connection bandwidth
+- Not recommended (loses real-time features)
+
+---
+
+## Frontend Performance
+
+### Code Splitting
+
+**Vite automatically splits code, but verify:**
+
+```bash
+cd frontend
+npm run build
+
+# Check dist/ output
+ls -lh dist/assets/
+# Should show multiple chunk files (code splitting working)
+```
+
+---
+
+### Image Loading
+
+**Lazy loading (already implemented):**
+- Images load on-demand (not all at once)
+- Reduces initial page load
+- Improves perceived performance
+
+**Preloading critical images:**
+- First 10 images in playlist pre-loaded
+- Ensures smooth slideshow start
+- Background loading continues
+
+---
+
+### React Performance
+
+**Production build:**
+```bash
+# Always use production build
+npm run build
+
+# NOT development build (slower, larger)
+npm run dev
+```
+
+**Verify production mode:**
+```bash
+# In browser console
+console.log(process.env.NODE_ENV)
+# Should output: "production"
+```
 
 ---
 
 ## Monitoring Performance
 
-### System Resource Usage
+### Server Monitoring
 
-**Check Docker container resources:**
-
+**CPU usage:**
 ```bash
+# Real-time
+top
+
+# Or htop (better UI)
+sudo apt install htop
+htop
+
+# Or docker stats
 docker stats --no-stream
 ```
 
-**Output:**
-```
-CONTAINER          CPU %   MEM USAGE / LIMIT     MEM %
-glowworm-backend   5.2%    450MB / 2GB           22%
-glowworm-frontend  1.1%    120MB / 1GB           12%
-glowworm-mysql     8.5%    600MB / 2GB           30%
-glowworm-celery    3.2%    300MB / 1GB           30%
-```
-
-**Healthy ranges:**
-- CPU: <50% average
-- Memory: <70% of limit
-- Spikes OK, sustained high usage = problem
-
----
-
-**Monitor over time:**
+**Memory usage:**
 ```bash
-docker stats
-# Continuous monitoring (Ctrl+C to exit)
+free -h
+# Check "available" column
 ```
 
----
-
-### Disk Space Monitoring
-
-**Check available space:**
+**Disk usage:**
 ```bash
 df -h
+# Check /home partition (where data/ lives)
+
+# Detailed disk usage
+du -sh data/*
 ```
 
-**Monitor upload directory:**
+**Disk I/O:**
 ```bash
-du -sh data/uploads
+iostat -x 1
+# Watch for high %util (> 80% = bottleneck)
 ```
 
-**Set up alerts:**
+---
+
+### Application Monitoring
+
+**Backend response times:**
+
 ```bash
-# Simple script to alert on <10% free
-#!/bin/bash
-FREE=$(df / | awk 'NR==2 {print $5}' | sed 's/%//')
-if [ $FREE -gt 90 ]; then
-  echo "WARNING: Disk >90% full!" | mail -s "Disk Space Alert" admin@example.com
-fi
+# Log response times
+docker compose logs backend | grep "GET\|POST" | grep "ms"
 ```
 
-**Schedule check:**
-```cron
-# Daily at noon
-0 12 * * * /home/user/check-disk-space.sh
+**Database query times:**
+```sql
+-- Enable profiling
+SET profiling = 1;
+
+-- Run query
+SELECT * FROM images WHERE playlist_id = 1;
+
+-- Show profile
+SHOW PROFILES;
+SHOW PROFILE FOR QUERY 1;
+```
+
+**Celery task monitoring:**
+```bash
+docker compose logs celery | grep "Task.*succeeded"
+# Check execution times
+```
+
+---
+
+### Display Device Monitoring
+
+**Browser console on display:**
+
+**Memory usage:**
+```javascript
+// Check if memory growing (memory leak)
+console.log(performance.memory);
+```
+
+**Cache performance:**
+```javascript
+const stats = await imageCacheService.getCacheStats();
+console.log('Cache size:', stats.totalSize / (1024*1024), 'MB');
+console.log('Cache quota:', stats.quota.percentUsed, '%');
+```
+
+**Frame rate:**
+```javascript
+// Check if animations smooth
+let lastTime = performance.now();
+let frameCount = 0;
+
+function checkFPS() {
+  const now = performance.now();
+  frameCount++;
+  
+  if (now - lastTime > 1000) {
+    console.log('FPS:', frameCount);
+    frameCount = 0;
+    lastTime = now;
+  }
+  
+  requestAnimationFrame(checkFPS);
+}
+
+checkFPS();
+// Should be: ~60 FPS for smooth animations
 ```
 
 ---
 
 ### Performance Metrics
 
-**Backend performance:**
-
-```bash
-# API endpoint response times
-docker compose logs backend | grep "GET\|POST" | tail -50
-
-# Look for slow requests (>1 second)
-```
-
-**Database performance:**
-
-```sql
--- Show queries per table
-SHOW TABLE STATUS;
-
--- Show processlist (active queries)
-SHOW FULL PROCESSLIST;
-```
-
----
-
-### Image Load Times
-
-**Monitor on display device:**
-
-```javascript
-// Browser console (F12)
-performance.getEntriesByType('resource')
-  .filter(r => r.name.includes('/api/images/'))
-  .forEach(r => {
-    console.log(r.name, 'Duration:', r.duration + 'ms');
-  });
-```
-
 **Target metrics:**
-- Cached images: <10ms
-- Network images (first load): 50-200ms
-- If >500ms: Network or server issue
+
+| Metric | Target | Excellent | Poor |
+|--------|--------|-----------|------|
+| Admin panel load | <2s | <1s | >5s |
+| Image upload (each) | <5s | <2s | >15s |
+| Playlist load (admin) | <3s | <1s | >10s |
+| Display slideshow start | <5s | <2s | >15s |
+| Cache preload (88 img) | <30s | <20s | >60s |
+| Image transition | Smooth | Buttery | Choppy |
+| WebSocket latency | <200ms | <50ms | >1s |
 
 ---
 
-## Troubleshooting Performance Issues
+## Optimization Techniques
 
-### Slow Slideshow Transitions
+### For Slow Admin Panel
 
 **Symptoms:**
-- Choppy animations
-- Lag between images
-- High CPU usage
+- Pages load slowly (>5 seconds)
+- Clicking buttons has delay
+- Gallery scroll is laggy
 
 **Solutions:**
 
-**1. Check display mode:**
-```
-Current mode: Stacked Reveal (high CPU)
-Switch to: Default or Soft Glow (low CPU)
-Test: Does it improve?
-```
-
-**2. Check display resolution:**
-```
-Current: 4K (3840×2160)
-Switch to: 1080p (1920×1080)
-Performance: 4× fewer pixels = much faster
-```
-
-**3. Monitor CPU:**
+**1. Check server CPU:**
 ```bash
-# On Raspberry Pi
-top
-# Look for chromium-browser CPU %
-```
-
-**4. Check GPU memory:**
-```bash
-vcgencmd get_mem gpu
-# If <128: Increase to 128 or 256
-```
-
-**5. Close DevTools:**
-```
-F12 → Close DevTools
-# DevTools add 20-30% CPU overhead
-```
-
----
-
-### Slow Image Loading
-
-**Symptoms:**
-- Images take seconds to appear
-- Blank screens between transitions
-- High network usage
-
-**Solutions:**
-
-**1. Verify cache working:**
-```javascript
-// Console should show:
-[DisplayView] 💾 Loaded image 665 from cache
-// NOT continuous network requests
+docker stats --no-stream
+# If backend CPU > 80%: Need more powerful server
 ```
 
 **2. Check network speed:**
 ```bash
 # Test download speed
-curl -o /dev/null http://YOUR_SERVER_IP:8001/api/images/1/smart
-# Should complete in <1 second for cached
+curl -o /dev/null http://localhost:3003/api/images/1/smart
 ```
 
-**3. Generate variants:**
-```
-System → Displays → Generate Variants
-// Smaller files = faster loading
-```
-
-**4. Check image sizes:**
-```
-Admin Panel → Images → Check file sizes
-If >10MB: Consider pre-optimizing before upload
+**3. Reduce thumbnail size:**
+```python
+# backend/services/image_processor.py
+THUMBNAIL_SIZE = (300, 300)  # Smaller (default: 400)
 ```
 
----
+**4. Use pagination:**
+- Don't load 10,000 images at once
+- Implement infinite scroll (planned feature)
 
-### High Server CPU Usage
-
-**Symptoms:**
-- Slow admin panel
-- API timeouts
-- Container CPU >80%
-
-**Check:**
-```bash
-docker stats
-# Identify which container
-```
-
-**If backend:**
-```
-Likely: Large image processing job
-Wait: Should complete eventually
-Or: Restart container if stuck
-```
-
-**If Celery:**
-```
-Likely: Thumbnail/variant generation
-Check: docker compose logs celery
-Monitor: Should show progress
-```
-
-**If MySQL:**
-```
-Likely: Complex query or index missing
-Check: SHOW PROCESSLIST;
-Optimize: Add indexes if needed
-```
+**5. Enable browser caching:**
+- Thumbnails cached in browser
+- Faster repeated loads
 
 ---
 
-### High Memory Usage
+### For Choppy Slideshow Transitions
 
 **Symptoms:**
-- Container restart due to OOM
-- Swap usage high
-- System sluggish
+- Animations stuttering
+- Low frame rate (<30 FPS)
+- Transitions not smooth
 
 **Solutions:**
 
-**1. Increase container memory limits:**
-```yaml
-# docker-compose.yml
-services:
-  backend:
-    deploy:
-      resources:
-        limits:
-          memory: 4G  # Increase from 2G
+**1. Use simpler display mode:**
+```
+Stacked Reveal → Ken Burns Plus → Default
+Test each step until smooth
 ```
 
-**2. Reduce concurrent operations:**
+**2. Lower display resolution:**
 ```
-Reduce: Number of simultaneous image uploads
-Or: Number of simultaneous variant generations
+4K (3840×2160) → 1080p (1920×1080)
+Huge performance improvement
 ```
 
-**3. Add swap space (server):**
+**3. Check CPU usage:**
 ```bash
-# Create 4GB swap file
-sudo fallocate -l 4G /swapfile
-sudo chmod 600 /swapfile
-sudo mkswap /swapfile
-sudo swapon /swapfile
+# On display Pi
+top
+# Chromium should be < 60% CPU
+# If higher: Too complex for device
+```
 
-# Make permanent
-echo '/swapfile none swap sw 0 0' | sudo tee -a /etc/fstab
+**4. Close DevTools:**
+- F12 → Close DevTools
+- DevTools add 20-30% overhead!
+
+**5. Increase GPU memory:**
+```bash
+sudo nano /boot/firmware/config.txt
+gpu_mem=256  # More GPU memory
+sudo reboot
+```
+
+**6. Reduce image size:**
+- Use variants instead of originals
+- 1080p variant vs 4K original
+- Less data to process
+
+---
+
+### For Slow Image Uploads
+
+**Symptoms:**
+- Uploads take >30 seconds per image
+- Progress bar stuck
+- Timeouts
+
+**Solutions:**
+
+**1. Check network speed:**
+```bash
+# Upload speed test
+curl -X POST http://localhost:3003/api/images \
+  -F "file=@test-image.jpg" \
+  --trace-time
+
+# Look for slow sections
+```
+
+**2. Optimize images before upload:**
+```bash
+# Resize large images (>20MB)
+convert large-image.jpg -resize 4000x4000\> optimized.jpg
+```
+
+**3. Check server disk I/O:**
+```bash
+iostat -x 1
+# Look for high %util on uploads drive
+```
+
+**4. Use SSD instead of HDD:**
+- 10× faster writes
+- Major improvement for uploads
+
+**5. Check backend processing:**
+```bash
+docker stats --no-stream
+# If backend CPU high: Processing is bottleneck
+# Solution: Reduce processing (disable thumbnail/variant gen during upload)
+```
+
+---
+
+### For Slow Cache Preload
+
+**Symptoms:**
+- First playlist load takes >2 minutes
+- Cache preload progress slow
+- Frequent retry messages
+
+**Solutions:**
+
+**1. Check network speed:**
+```bash
+# From display device to server
+ping SERVER_IP
+# Latency should be <10ms on LAN
+
+# Download test
+curl -o /dev/null http://SERVER:3003/api/images/1/smart
+```
+
+**2. Reduce preload concurrency:**
+```typescript
+// frontend/src/services/PreloadManager.ts
+maxConcurrentDownloads: 2  // Instead of 3
+```
+
+**3. Increase rate limit:**
+```typescript
+maxDownloadRate: 10  // Instead of 5 (if network can handle)
+```
+
+**4. Generate smaller variants:**
+- Use 1080p variant instead of 4K
+- Smaller files = faster download
+
+**5. Check server load:**
+```bash
+docker stats --no-stream
+# If backend CPU high: Too many concurrent requests
 ```
 
 ---
 
 ## Database Optimization
 
-### Connection Pool Tuning
+### Regular Maintenance
 
-**For high-traffic deployments:**
+**Monthly tasks:**
 
-**Backend configuration** (code change needed):
+```bash
+# Access database
+docker compose exec mysql mysql -u root -p glowworm
 
-```python
-# backend/models/database.py
-
-engine = create_engine(
-    DATABASE_URL,
-    pool_size=20,          # Persistent connections
-    max_overflow=10,       # Additional if pool exhausted
-    pool_timeout=30,       # Wait time for connection
-    pool_recycle=3600,     # Recycle after 1 hour
-    pool_pre_ping=True     # Verify connection before use
-)
-```
-
-**Monitor connections:**
-```sql
-SHOW PROCESSLIST;
--- Shows active database connections
-```
-
----
-
-### Query Optimization
-
-**Add indexes for common queries:**
-
-```sql
--- Index on image filename (for searches)
-CREATE INDEX idx_images_filename ON images(filename);
-
--- Index on playlist name
-CREATE INDEX idx_playlists_name ON playlists(name);
-
--- Index on upload date range queries
-CREATE INDEX idx_images_uploaded ON images(uploaded_at);
-```
-
-**Check query execution:**
-```sql
-EXPLAIN SELECT * FROM images WHERE filename LIKE '%vacation%';
--- Should show "Using index" if optimized
-```
-
----
-
-### Database Maintenance
-
-**Regular maintenance tasks:**
-
-**Weekly:**
-```sql
--- Optimize tables (reclaim space, rebuild indexes)
+# Optimize tables
 OPTIMIZE TABLE images;
 OPTIMIZE TABLE playlists;
-OPTIMIZE TABLE scheduled_actions;
-```
+OPTIMIZE TABLE display_devices;
+OPTIMIZE TABLE scheduled_playlists;
 
-**Monthly:**
-```sql
--- Analyze tables (update statistics for query optimizer)
+# Analyze tables (update statistics)
 ANALYZE TABLE images;
-ANALYZE TABLE playlists;
-```
 
-**Quarterly:**
-```sql
--- Check and repair tables
+# Check for corruption
 CHECK TABLE images;
-REPAIR TABLE images;
 ```
 
 ---
 
-## Image Optimization
+### Cleanup Old Data
 
-### Recommended Image Specs
+```sql
+-- Delete old device commands (keep 30 days)
+DELETE FROM device_commands 
+WHERE status = 'completed' 
+AND created_at < DATE_SUB(NOW(), INTERVAL 30 DAY);
 
-**For best performance and quality:**
+-- Delete old user logs (if enabled)
+DELETE FROM user_logs 
+WHERE timestamp < DATE_SUB(NOW(), INTERVAL 90 DAY);
 
-| Display | Upload Size | Format | Quality |
-|---------|-------------|--------|---------|
-| 1080p | 1920×1080 | JPEG | 85% |
-| 2K | 2560×1440 | JPEG | 90% |
-| 4K | 3840×2160 | JPEG | 90% |
-
-**Benefits of proper sizing:**
-- Faster uploads
-- Less server processing
-- Smaller storage
-- Faster variant generation
-- Better quality (no unnecessary downscaling)
-
----
-
-### Batch Optimization
-
-**Optimize all images in directory:**
-
-**Using jpegoptim:**
-```bash
-sudo apt install jpegoptim
-
-# Optimize to 85% quality
-jpegoptim --max=85 --strip-all *.jpg
-
-# Preserve originals
-jpegoptim --max=85 --strip-all --preserve *.jpg
-```
-
-**Using ImageMagick:**
-```bash
-sudo apt install imagemagick
-
-# Batch convert and optimize
-for img in *.jpg; do
-  convert "$img" -quality 85 -strip "optimized/$img"
-done
+-- Vacuum (reclaim space)
+OPTIMIZE TABLE device_commands;
+OPTIMIZE TABLE user_logs;
 ```
 
 ---
 
-## Network Optimization
+### Large Library Optimization
 
-### Ethernet vs WiFi
+**For 100,000+ images:**
 
-**Performance comparison:**
-
-| Connection | Latency | Bandwidth | Reliability |
-|------------|---------|-----------|-------------|
-| Gigabit Ethernet | <1ms | 1000 Mbps | ⭐⭐⭐⭐⭐ |
-| 100Mbps Ethernet | <1ms | 100 Mbps | ⭐⭐⭐⭐⭐ |
-| WiFi 6 (802.11ax) | 1-5ms | 600 Mbps | ⭐⭐⭐⭐ |
-| WiFi 5 (802.11ac) | 2-10ms | 300 Mbps | ⭐⭐⭐ |
-| WiFi 4 (802.11n) | 5-20ms | 150 Mbps | ⭐⭐ |
-
-**Recommendation:** Use Ethernet for displays (stability matters more than speed)
-
----
-
-### WiFi Optimization (If Must Use)
-
-**Improve WiFi performance:**
-
-**1. 5GHz band (not 2.4GHz):**
-- Less interference
-- Higher bandwidth
-- Shorter range (make sure signal strong)
-
-**2. Static channel:**
-```
-Router settings → WiFi → Manual channel selection
-Avoid auto (reduces channel-hopping delays)
+**Partition tables by date:**
+```sql
+-- Example partitioning (advanced)
+ALTER TABLE images
+PARTITION BY RANGE (YEAR(uploaded_at)) (
+  PARTITION p2023 VALUES LESS THAN (2024),
+  PARTITION p2024 VALUES LESS THAN (2025),
+  PARTITION p2025 VALUES LESS THAN (2026)
+);
 ```
 
-**3. QoS (Quality of Service):**
-```
-Router settings → QoS → Prioritize Glowworm server IP
-Ensures smooth operation during network congestion
+**Add more indexes:**
+```sql
+-- Frequently queried combinations
+CREATE INDEX idx_images_date_album ON images(uploaded_at, album_id);
+CREATE INDEX idx_images_processing ON images(processing_status, uploaded_at);
 ```
 
-**4. Disable power management:**
-```bash
-# On Raspberry Pi
-sudo iwconfig wlan0 power off
+**Increase MySQL memory:**
+```yaml
+# docker-compose.yml
+services:
+  mysql:
+    command: >
+      --innodb_buffer_pool_size=2G
+      --max_connections=200
+      --query_cache_size=64M
 ```
 
 ---
 
-### Network Performance Testing
+## Caching Strategies
 
-**Test bandwidth:**
-```bash
-# Install iperf3
-sudo apt install iperf3
+### Multi-Level Caching
 
-# On server
-iperf3 -s
+**Glowworm uses 3 cache levels:**
 
-# On display device (another terminal)
-iperf3 -c SERVER_IP
-
-# Should show 100+ Mbps on Ethernet
+```
+Level 1: Browser Memory
+         ↓ (not in memory)
+Level 2: IndexedDB (10-12GB)
+         ↓ (cache miss)
+Level 3: Service Worker Cache API (browser cache)
+         ↓ (cache miss)
+Level 4: Network Fetch (origin server)
 ```
 
-**Test latency:**
-```bash
-ping SERVER_IP
-# Should show <10ms on LAN
+**All automatic!** Fastest possible delivery.
+
+---
+
+### Cache Preloading
+
+**Optimize preload strategy:**
+
+**Current default:**
+- 3 concurrent downloads
+- 5 images/second rate limit
+- 3 retry attempts with exponential backoff
+
+**For fast LAN (Gigabit):**
+```typescript
+// Increase concurrency
+maxConcurrentDownloads: 5
+maxDownloadRate: 10
+```
+
+**For slow WiFi:**
+```typescript
+// Reduce concurrency
+maxConcurrentDownloads: 2
+maxDownloadRate: 3
+```
+
+**For metered/cellular:**
+```typescript
+// Very conservative
+maxConcurrentDownloads: 1
+maxDownloadRate: 2
 ```
 
 ---
 
-## Monitoring Performance
+## Performance Troubleshooting
 
-### System Monitoring Tools
+### Identifying Bottlenecks
 
-**htop (Interactive):**
+**Step 1: Where is the slowness?**
+
+- **Admin panel slow?** → Server bottleneck
+- **Uploads slow?** → Network or disk I/O
+- **Slideshow choppy?** → Display device bottleneck
+- **Cache slow?** → Network or server load
+
+**Step 2: Measure:**
+
+**Server:**
 ```bash
-sudo apt install htop
+docker stats --no-stream
+# Check CPU, memory, network
+```
+
+**Network:**
+```bash
+iperf3 -s  # On server
+iperf3 -c SERVER_IP  # On display
+# Measure actual network speed
+```
+
+**Disk:**
+```bash
+dd if=/dev/zero of=test.img bs=1M count=1000
+# Measure write speed
+```
+
+**Display device:**
+```bash
+# On Pi
+top
+# Check Chromium CPU usage
+```
+
+**Step 3: Optimize:**
+
+- **High server CPU** → More cores, faster CPU, or optimize code
+- **High memory** → More RAM or reduce cache sizes
+- **Slow disk** → Use SSD, or faster disk
+- **Slow network** → Use Ethernet instead of WiFi, upgrade router
+- **High display CPU** → Use simpler mode, lower resolution
+
+---
+
+### Common Performance Fixes
+
+**Problem: Everything is slow**
+
+**Check disk space:**
+```bash
+df -h
+# If > 90% full: Clear space immediately!
+```
+
+**Solution:**
+```bash
+# Clear Docker build cache
+docker system prune -a
+
+# Clear old logs
+docker compose logs --tail=0
+
+# Clear old backups
+find ~/backups -mtime +60 -delete
+```
+
+---
+
+**Problem: Slow after running for weeks**
+
+**Restart containers:**
+```bash
+docker compose restart
+
+# Or full restart
+docker compose down
+docker compose up -d
+```
+
+**Reason:** Memory leaks, connection pool exhaustion, log buildup
+
+**Prevention:** Weekly restarts via cron
+
+---
+
+**Problem: Database queries slow**
+
+**Optimize and vacuum:**
+```sql
+OPTIMIZE TABLE images;
+ANALYZE TABLE images;
+```
+
+**Rebuild indexes:**
+```sql
+ALTER TABLE images DROP INDEX idx_playlist_id;
+ALTER TABLE images ADD INDEX idx_playlist_id (playlist_id);
+```
+
+---
+
+## Hardware Upgrades
+
+### What to Upgrade First
+
+**If server is slow:**
+
+**Priority:**
+1. **SSD** (vs HDD) - 10× faster, biggest impact
+2. **RAM** (if using <4GB) - Reduces swapping
+3. **CPU** (if single-core) - Multi-core helps parallelism
+4. **Network** (if WiFi) - Ethernet more stable
+
+**ROI (Return on Investment):**
+- SSD: ⭐⭐⭐⭐⭐ (Huge improvement)
+- RAM: ⭐⭐⭐⭐ (Big improvement if low)
+- CPU: ⭐⭐⭐ (Moderate improvement)
+- Network: ⭐⭐ (Only if WiFi is bottleneck)
+
+---
+
+**If display is choppy:**
+
+**Priority:**
+1. **GPU** (better Pi model) - Pi 5 vs Pi 4
+2. **Resolution** (lower it) - 1080p vs 4K (free!)
+3. **Display mode** (simpler) - Default vs Ken Burns (free!)
+4. **Overclock** (if comfortable) - 10-20% boost
+
+---
+
+## Performance Monitoring Tools
+
+### Built-In Tools
+
+**Docker stats:**
+```bash
+# Real-time container resource usage
+docker stats
+```
+
+**System monitoring:**
+```bash
+# CPU, memory, disk
 htop
+
+# Network
+iftop
+
+# Disk I/O
+iotop
 ```
 
-**Shows:**
-- CPU usage per core
-- Memory usage
-- Process list
-- Load averages
+---
+
+### External Monitoring
+
+**Prometheus + Grafana:**
+
+**Glowworm metrics (future feature):**
+- Request count
+- Response times
+- Cache hit rate
+- Error rate
+- Active displays
+
+**Currently:** Manual log analysis
 
 ---
 
-**glances (Comprehensive):**
-```bash
-sudo apt install glances
-glances
-```
+## Performance Tuning Quick Wins
 
-**Shows:**
-- CPU, memory, disk, network
-- Docker container stats
-- Alerts for issues
-- Web UI available
+**Easy optimizations with big impact:**
 
----
+1. ✅ **Generate variants** (70% bandwidth savings)
+2. ✅ **Use 1080p resolution** on Pi 4 (4× performance)
+3. ✅ **Increase GPU memory** to 128MB+ (smoother animations)
+4. ✅ **Close DevTools** on displays (20-30% CPU savings)
+5. ✅ **Use Ethernet** instead of WiFi (stable, fast)
+6. ✅ **Use SSD** instead of HDD/SD card (10× faster)
+7. ✅ **Enable cache** (already on by default - verify working)
+8. ✅ **Simplify display mode** if choppy (Default mode)
+9. ✅ **Disable unused services** on Pi (Bluetooth, etc.)
+10. ✅ **Regular restarts** (weekly, clear cruft)
 
-### Logging Performance
-
-**Enable performance logging:**
-
-**Backend:**
-```bash
-# Add to .env
-LOG_LEVEL=INFO
-
-# Logs show request duration
-docker compose logs backend | grep "duration"
-```
-
-**Example log:**
-```
-INFO - GET /api/playlists - 200 OK - duration: 45ms
-INFO - GET /api/images/665/smart - 200 OK - duration: 1250ms
-```
-
-**Target durations:**
-- Simple GET: <100ms
-- Image serving: <500ms (first time), <50ms (cached)
-- Upload: Variable (depends on file size)
-
----
-
-### Performance Dashboards
-
-**Built-in (Future):**
-- Performance metrics endpoint
-- Admin panel dashboard
-- Real-time monitoring
-
-**Current (External Tools):**
-- Grafana + Prometheus
-- Netdata
-- Glances web UI
-
----
-
-## Performance Tuning Summary
-
-### Quick Wins (Do These First)
-
-✅ **Increase GPU memory** (gpu_mem=128)  
-✅ **Use 1080p resolution** (not 4K on Pi 4)  
-✅ **Enable IndexedDB cache** (automatic)  
-✅ **Generate variants** (System → Displays)  
-✅ **Use Ethernet** (not WiFi)  
-✅ **Close DevTools** on display (F12)  
-✅ **Use simpler display mode** (Default vs Ken Burns+)  
-
-**Impact:** 50-200% performance improvement!
-
----
-
-### Advanced Optimizations
-
-✅ **Overclock Pi 5** (arm_freq=2400)  
-✅ **Optimize images before upload** (resize, compress)  
-✅ **Database index tuning** (add missing indexes)  
-✅ **Batch operations** (upload multiple vs one-by-one)  
-✅ **Connection pooling** (backend configuration)  
-✅ **Disable unused services** (Bluetooth, etc.)  
-
-**Impact:** Additional 20-50% improvement
-
----
-
-### Monitoring Checklist
-
-- [ ] Check Docker stats weekly (`docker stats`)
-- [ ] Monitor disk space (don't exceed 85%)
-- [ ] Review slow query log monthly
-- [ ] Check network performance quarterly
-- [ ] Test display performance after changes
-- [ ] Monitor cache hit rates
-- [ ] Review performance logs
-
----
-
-## Performance Benchmarks
-
-### Reference Performance (Pi 4 4GB @ 1080p)
-
-**Slideshow (Default mode):**
-- CPU: 5-10%
-- Memory: 200MB
-- Transitions: Smooth (60fps)
-- Load time (cached): <10ms
-
-**Slideshow (Ken Burns Plus):**
-- CPU: 25-35%
-- Memory: 250MB
-- Transitions: Smooth (60fps)
-- Load time (cached): <10ms
-
-**Image Upload:**
-- 5MB image: ~2-3 seconds
-- 10 images batch: ~25-30 seconds
-- Thumbnail generation: ~1 second per image
-
-**Cache Preload (88 images, 382MB):**
-- Time: 15-20 seconds (Gigabit Ethernet)
-- Bandwidth: 382MB
-- CPU: 15-25% during download
-
----
-
-### Performance Goals
-
-**Target metrics:**
-
-| Metric | Target | Acceptable | Poor |
-|--------|--------|------------|------|
-| Image load (cached) | <10ms | <50ms | >100ms |
-| API response | <100ms | <500ms | >1s |
-| Slideshow FPS | 60fps | 30fps | <20fps |
-| Cache preload (100 images) | <30s | <60s | >120s |
-| Upload (5MB image) | <3s | <10s | >20s |
-
-**If missing targets:**
-- Review recommendations in this guide
-- Check for bottlenecks (CPU, network, disk)
-- Consider hardware upgrade
+**Most impactful:** #1, #2, #5, #6
 
 ---
 
 ## Summary
 
-Optimize your Glowworm system:
+Optimize Glowworm for:
 
-**Hardware Level:**
-- ✅ GPU memory allocation (gpu_mem=128)
-- ✅ Resolution selection (1080p on Pi 4)
-- ✅ Overclocking (Pi 5)
-- ✅ Cooling (heatsinks, fan)
+**⚡ Speed:**
+- Fast page loads (<2s)
+- Quick image uploads (<5s each)
+- Instant slideshow transitions
+- Smooth animations (60 FPS)
 
-**Software Level:**
-- ✅ Display mode selection (simpler = faster)
-- ✅ Browser optimization (flags, cache)
-- ✅ Service optimization (disable unused)
-- ✅ Cache utilization (IndexedDB)
+**💾 Efficiency:**
+- Bandwidth optimization (variants, cache)
+- Storage optimization (compression, cleanup)
+- CPU optimization (simpler modes, lower resolution)
+- Network optimization (Ethernet, caching)
 
-**Network Level:**
-- ✅ Wired Ethernet (stability)
-- ✅ Variant generation (bandwidth)
-- ✅ Quality router (not ISP combo)
+**🎯 Key Optimization Areas:**
+- Display resolution (biggest impact on Pi performance)
+- Variant generation (biggest bandwidth savings)
+- SSD storage (biggest I/O improvement)
+- Image cache (already optimized by default!)
 
-**Database Level:**
-- ✅ Index optimization
-- ✅ Regular maintenance
-- ✅ Connection pooling
-- ✅ Cleanup procedures
+**💡 Start Here:**
+1. Generate variants (System → Displays)
+2. Use 1080p on Pi 4 (if using 4K)
+3. Increase GPU memory to 128MB+
+4. Verify cache working (should be automatic)
+5. Close DevTools on displays
 
-**Monitoring:**
-- ✅ Resource usage tracking
-- ✅ Disk space monitoring
-- ✅ Performance logging
-- ✅ Regular reviews
-
-**Result:** Smooth, fast, reliable slideshows! ⚡
+**Everything else is fine-tuning!**
 
 ---
 
 ## Related Documentation
 
-- **[Hardware Requirements](Hardware-Requirements)** - Choosing capable hardware
+- **[Hardware Requirements](Hardware-Requirements)** - Choosing performant hardware
 - **[Configuration](Configuration)** - Performance settings
 - **[Display Modes](Display-Modes-Guide)** - Mode performance comparison
+- **[Image Cache](Image-Cache-System)** - Cache optimization
 - **[Troubleshooting](Troubleshooting-and-FAQ)** - Performance issues
 
-**Make it fast!** 🚀
-
+**Make it fast!** ⚡🚀

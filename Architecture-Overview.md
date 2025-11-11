@@ -7,10 +7,10 @@ Understand how Glowworm's components fit together.
 ## Table of Contents
 
 1. [High-Level Architecture](#high-level-architecture)
-2. [Component Breakdown](#component-breakdown)
+2. [Component Details](#component-details)
 3. [Data Flow](#data-flow)
 4. [Technology Stack](#technology-stack)
-5. [Deployment Architecture](#deployment-architecture)
+5. [Communication Patterns](#communication-patterns)
 
 ---
 
@@ -20,219 +20,203 @@ Understand how Glowworm's components fit together.
 
 ```
 ┌─────────────────────────────────────────────────────────────┐
-│                     Admin Users                             │
-│           (Web Browser - Desktop/Mobile)                    │
-└──────────────────┬──────────────────────────────────────────┘
-                   │ HTTP(S)
-                   ↓
-┌──────────────────────────────────────────────────────────────┐
-│                   Frontend Container                         │
-│         React + TypeScript + Vite (Port 3003)               │
-│  ┌─────────────────────────────────────────────────────┐   │
-│  │ Admin Panel   │ Display Interface │ Service Worker  │   │
-│  └─────────────────────────────────────────────────────┘   │
-└──────────────────┬──────────────────────────────────────────┘
-                   │ HTTP API / WebSocket
-                   ↓
-┌──────────────────────────────────────────────────────────────┐
+│                     Admin User (Browser)                     │
+└────────────────────────┬────────────────────────────────────┘
+                         │ HTTP/WebSocket
+                         │
+┌────────────────────────▼────────────────────────────────────┐
+│                  Frontend Container                          │
+│  React + Vite + TypeScript                                   │
+│  - Admin Panel UI                                            │
+│  - Display Client                                            │
+│  - Service Worker (cache)                                    │
+└────────────────────────┬────────────────────────────────────┘
+                         │ HTTP (proxied)
+                         │
+┌────────────────────────▼────────────────────────────────────┐
 │                   Backend Container                          │
-│         Python FastAPI + SQLAlchemy (Port 8001)             │
-│  ┌─────────────────────────────────────────────────────┐   │
-│  │ REST API  │  WebSocket  │  Image Processing         │   │
-│  └─────────────────────────────────────────────────────┘   │
-└──────┬───────────────────────────────┬───────────────────────┘
-       │                               │
-       │                               ↓
-       │                    ┌─────────────────────┐
-       │                    │  Celery Container   │
-       │                    │  Background Tasks   │
-       │                    └──────────┬──────────┘
-       │                               │
-       ↓                               ↓
-┌─────────────────┐           ┌──────────────────┐
-│ MySQL Container │←─────────→│ Redis Container  │
-│  Database       │           │  Task Queue      │
-│  (Port 3306)    │           │  (Port 6379)     │
-└─────────────────┘           └──────────────────┘
-       │
-       │ Stores
-       ↓
-┌─────────────────────────────────────────┐
-│  Persistent Volumes                     │
-│  - data/mysql (database files)          │
-│  - data/uploads (image files)           │
-└─────────────────────────────────────────┘
-       ↑
-       │ Serves Images
-       ↓
-┌──────────────────────────────────────────────────────────────┐
-│              Display Devices (Raspberry Pi, Tablets)         │
-│                Web Browser (Fullscreen Kiosk)                │
-│  ┌─────────────────────────────────────────────────────┐   │
-│  │ Display UI  │  IndexedDB Cache  │  Service Worker   │   │
-│  └─────────────────────────────────────────────────────┘   │
-└──────────────────────────────────────────────────────────────┘
-       ↑ (Optional)
-       │ CEC Commands
-┌──────┴──────────────────────────────────────────────────────┐
-│              Display Daemon (Raspberry Pi)                   │
-│           Python Service + cec-utils (Systemd)               │
-│  ┌─────────────────────────────────────────────────────┐   │
-│  │  Command Poller  │  CEC Controller  │  Status Reporter │ │
-│  └─────────────────────────────────────────────────────┘   │
-└──────────────────────────────────────────────────────────────┘
+│  Python + FastAPI + SQLAlchemy                               │
+│  - REST API                                                  │
+│  - Image Processing                                          │
+│  - WebSocket Server                                          │
+└─────┬────────────┬──────────────────────┬───────────────────┘
+      │            │                      │
+      │            │                      │
+  ┌───▼────┐  ┌───▼────┐          ┌──────▼────────┐
+  │ MySQL  │  │ Celery │          │Display Devices│
+  │Database│  │ Worker │          │  (Browsers +  │
+  │        │  │        │          │   Daemons)    │
+  └────────┘  └───┬────┘          └───────────────┘
+                  │
+              ┌───▼────┐
+              │ Redis  │
+              │ Broker │
+              └────────┘
 ```
 
 ---
 
-## Component Breakdown
+### Component Responsibilities
+
+**Frontend (Port 3003):**
+- Serves web interface (admin + display)
+- Proxies API requests to backend
+- Manages client-side cache (IndexedDB)
+- Handles WebSocket connections
+
+**Backend (Port 8001):**
+- REST API endpoints
+- Business logic
+- Image processing
+- Database operations
+- WebSocket server
+
+**MySQL (Port 3306, internal):**
+- Persistent data storage
+- Image metadata
+- Playlists, users, schedules
+
+**Celery (Background Tasks):**
+- Thumbnail generation
+- Variant generation
+- Schedule evaluation
+- Daemon command processing
+
+**Redis (Message Broker):**
+- Task queue for Celery
+- Inter-process communication
+
+**Display Devices:**
+- Browser-based slideshow clients
+- Optional daemon for CEC control
+
+---
+
+## Component Details
 
 ### Frontend Container
 
-**Technology:** React + TypeScript + Vite
-
-**Responsibilities:**
-- Serve admin web interface
-- Serve display device interface
-- Proxy API requests to backend
-- Serve static assets (JavaScript, CSS, images)
-- Register Service Worker
-
-**Port:** 3003 (configurable)
+**Technology:**
+- React 18
+- TypeScript
+- Vite (build tool)
+- TailwindCSS (styling)
+- React Router (routing)
 
 **Key Features:**
-- Modern, responsive UI
-- Real-time updates via WebSocket
-- Mobile-friendly admin panel
-- Fullscreen display mode
+- Single Page Application (SPA)
+- Code splitting (fast loading)
+- Hot Module Replacement (development)
+- Service Worker (offline support)
 
-**Memory:** ~120MB typical
-
-**CPU:** <5% typical
+**Build Output:**
+- Static files (HTML, CSS, JS)
+- Served by Vite preview server
+- Production-optimized bundles
 
 ---
 
 ### Backend Container
 
-**Technology:** Python + FastAPI + SQLAlchemy
+**Technology:**
+- Python 3.10+
+- FastAPI (web framework)
+- SQLAlchemy (ORM)
+- Alembic (migrations)
+- Uvicorn (ASGI server)
 
-**Responsibilities:**
-- REST API endpoints
-- Authentication and authorization
-- Database operations (CRUD)
-- Image upload processing
-- WebSocket server (real-time updates)
-- Device registration and management
-- Scheduler evaluation trigger
+**API Design:**
+- RESTful endpoints
+- JSON request/response
+- OpenAPI/Swagger documentation
+- Automatic validation (Pydantic)
 
-**Port:** 8001 (configurable)
-
-**Key Features:**
-- Automatic API documentation (/docs)
-- Type-safe request/response (Pydantic)
-- Async request handling (concurrent connections)
-- Session management
-- Rate limiting
-
-**Memory:** ~450MB typical
-
-**CPU:** 5-15% typical, spikes during image processing
+**Key Services:**
+- `ImageProcessor` - Upload, resize, convert
+- `PlaylistService` - Playlist logic
+- `CacheService` - Application-level caching
+- `WebSocketManager` - Real-time connections
 
 ---
 
-### MySQL Container
+### Database Container
 
-**Technology:** MySQL 8.0
+**MySQL 8.0:**
+- Relational database
+- ACID transactions
+- Full-text search support
+- JSON column support
 
-**Responsibilities:**
-- Store all application data
-- User accounts and authentication
-- Image metadata (filenames, EXIF, hashes)
-- Playlists and sequences
-- Display device registrations
-- Schedules and execution history
-- System settings
-
-**Port:** 3306 (internal only, not exposed to host)
-
-**Storage:**
-- Database: ~100MB + 10KB per image metadata
-- Persistent volume: `data/mysql/`
-
-**Memory:** ~600MB typical
-
-**CPU:** 5-10% typical
-
-**Note:** Image files NOT stored in database (stored on disk in uploads/)
+**Key Tables:**
+- `images` - Image metadata
+- `playlists` - Playlist configurations
+- `display_devices` - Display registrations
+- `scheduled_playlists` - Playlist schedules
+- `scheduled_actions` - Device action schedules
+- `users` - Admin accounts
+- `albums` - Image organization
+- `playlist_variants` - Resolution-specific versions
+- `device_commands` - Daemon command queue
+- `device_daemon_status` - Daemon health tracking
 
 ---
 
-### Celery Container
+### Celery Worker
 
-**Technology:** Python + Celery
+**Background task processing:**
 
-**Responsibilities:**
-- Background task processing
-- Thumbnail generation (on upload)
-- Variant generation (resolution-specific)
-- Scheduled action evaluation (every 60 seconds)
-- Image optimization jobs
-- Database maintenance tasks
+**Tasks:**
+- `generate_thumbnail` - Create thumbnail images
+- `generate_variants` - Create resolution-specific versions
+- `evaluate_schedules` - Run every 60 seconds
+- `process_daemon_commands` - Execute CEC commands
+- `cleanup_old_data` - Periodic maintenance
 
-**Broker:** Redis (message queue)
-
-**Result Backend:** Redis (stores task results)
-
-**Memory:** ~300MB typical
-
-**CPU:** Variable (5-40% during processing)
-
-**Task examples:**
-- Generate thumbnail: 1-2 seconds per image
-- Generate variant: 2-5 seconds per image
-- Evaluate schedules: <1 second
+**Execution:**
+- Parallel processing (multiple workers)
+- Retry logic for failed tasks
+- Result storage in Redis
+- Task prioritization
 
 ---
 
-### Redis Container
+### Display Device Architecture
 
-**Technology:** Redis 7 (in-memory data store)
+**Browser Client:**
+```
+┌─────────────────────────────────┐
+│  DisplayView Component (React)  │
+└────────┬────────────────────────┘
+         │
+    ┌────┴─────┐
+    │          │
+┌───▼───┐ ┌───▼──────┐
+│Cache  │ │WebSocket │
+│System │ │ Client   │
+└───┬───┘ └───┬──────┘
+    │          │
+┌───▼──────────▼───┐
+│ Service Worker   │
+│ (Cache-First)    │
+└──────────────────┘
+```
 
-**Responsibilities:**
-- Message broker for Celery
-- Task queue storage
-- Task result storage
-- (Future: Session storage, caching)
-
-**Port:** 6379 (internal only)
-
-**Memory:** ~50-100MB typical
-
-**CPU:** <1% typical
-
-**Persistence:** Optional (task queue can be ephemeral)
-
----
-
-### Display Daemon (Optional)
-
-**Technology:** Python + cec-utils + systemd
-
-**Runs on:** Raspberry Pi display devices (not server)
-
-**Responsibilities:**
-- Poll backend for pending commands (every 30 seconds)
-- Execute CEC commands (power on/off, input switching)
-- Report daemon status to backend
-- Handle command queue
-
-**Configuration:** `/etc/glowworm/daemon.conf`
-
-**Memory:** ~25MB typical
-
-**CPU:** <1% typical
-
-**Requires:** HDMI CEC-capable TV and direct HDMI connection
+**Optional Daemon (Raspberry Pi):**
+```
+┌──────────────────┐
+│  Python Daemon   │
+│  (Systemd)       │
+└────┬─────────────┘
+     │
+ ┌───▼────┐
+ │  CEC   │
+ │ Client │
+ └───┬────┘
+     │ HDMI
+ ┌───▼────┐
+ │   TV   │
+ └────────┘
+```
 
 ---
 
@@ -241,156 +225,133 @@ Understand how Glowworm's components fit together.
 ### Image Upload Flow
 
 ```
-1. Admin uploads image via web interface
+1. User drags photo into admin panel (browser)
    ↓
-2. Frontend: File selected, POST to /api/images
+2. Frontend sends multipart POST to /api/images
    ↓
-3. Backend receives multipart/form-data
+3. Backend receives file
+   ├─→ Calculate MD5 hash (duplicate check)
+   ├─→ Check if hash exists in database
+   │   └─→ If yes: Return "duplicate" error
+   ├─→ Save original file to uploads/
+   ├─→ Extract EXIF metadata
+   ├─→ Create database record
+   ├─→ Queue Celery task: generate_thumbnail
+   └─→ Queue Celery task: generate_variants
    ↓
-4. Calculate MD5 hash for duplicate detection
+4. Celery processes background tasks
+   ├─→ Generate thumbnail (400×400, 85% quality)
+   ├─→ Generate variants (resolution-specific versions)
+   └─→ Update database with task status
    ↓
-5. Check database: hash already exists?
-   - Yes: Return "duplicate" error
-   - No: Continue
+5. Frontend receives success response
    ↓
-6. Save file to uploads/ directory
-   - Filename: MD5 hash + extension (e.g., a1b2c3.jpeg)
-   ↓
-7. Extract EXIF metadata (date, camera, GPS)
-   ↓
-8. Create database entry (images table)
-   - Store: filename, dimensions, file_size, EXIF, hash
-   ↓
-9. Queue Celery task: Generate thumbnail
-   ↓
-10. Return success response to frontend
-   ↓
-11. Frontend updates UI (shows new image)
-   ↓
-12. Celery worker processes thumbnail in background
-   ↓
-13. (Optional) Queue variant generation if needed
+6. Admin panel shows uploaded image with thumbnail
 ```
 
-**Total time:** 1-5 seconds depending on file size
+**Time:**
+- Upload: 2-5 seconds (depends on file size, network)
+- Thumbnail generation: 1-2 seconds
+- Variant generation: 5-10 seconds per resolution
+- Total: 10-20 seconds until fully processed
 
 ---
 
 ### Playlist Display Flow
 
 ```
-1. Display device loads: http://SERVER:3003/display
+1. Display device opens /display endpoint
    ↓
-2. Device registers (if first time)
-   - POST /api/display-devices
-   - Receives 4-character token
+2. Device registration/authorization
+   ├─→ Generate random 4-char code
+   ├─→ Create pending device record
+   ├─→ Wait for admin authorization
+   └─→ Receive token via WebSocket
    ↓
-3. Admin authorizes device
-   - PUT /api/display-devices/{id}
-   - Assigns playlist
+3. Display assigned playlist (via admin panel or schedule)
    ↓
-4. Device connects to WebSocket
-   - ws://SERVER:3003/api/ws/device
-   - Receives authorization notification
+4. Fetch playlist metadata
+   ├─→ GET /api/playlists/{id}
+   └─→ Receives: images list, sequence, settings
    ↓
-5. Device fetches playlist
-   - GET /api/playlists/{id}/smart?device_token=XXX
-   - Receives optimized playlist for device resolution
+5. Cache preload starts (background)
+   ├─→ Fetch manifest (IDs, URLs, checksums)
+   ├─→ Check IndexedDB for cached images
+   ├─→ Download uncached images (parallel)
+   └─→ Store in IndexedDB with metadata
    ↓
-6. Device fetches image manifest
-   - GET /api/playlists/{id}/images/manifest
-   - Receives lightweight metadata (IDs, URLs, checksums)
+6. Slideshow starts immediately (uses network initially)
    ↓
-7. IndexedDB cache check
-   - For each image: cached or not?
-   - Validate checksums for cached images
+7. As cache populates, switches to cached images
+   ├─→ Service Worker intercepts requests
+   ├─→ Serves from IndexedDB (instant)
+   └─→ Zero network traffic
    ↓
-8. PreloadManager downloads missing images
-   - Parallel downloads (3 concurrent)
-   - Rate limited (5/second)
-   - Stores in IndexedDB with metadata
-   ↓
-9. Slideshow starts
-   - Initially uses network URLs
-   - Switches to cached blob URLs as preload completes
-   ↓
-10. Service Worker serves images
-   - Intercepts image requests
-   - Checks IndexedDB first (cache-first)
-   - Falls back to network if not cached
-   ↓
-11. Subsequent loads: All from cache (0ms load time!)
+8. WebSocket monitors for updates
+   ├─→ Playlist changed → Refresh automatically
+   ├─→ Command received → Execute (refresh, clear cache)
+   └─→ Schedule triggered → Switch playlist
 ```
 
 ---
 
-### Scheduled Playlist Change Flow
+### Schedule Evaluation Flow
 
 ```
-1. Admin creates schedule
-   - POST /api/scheduler
-   - Stored in database (scheduled_actions table)
+1. Celery beat scheduler triggers (every 60 seconds)
    ↓
-2. Celery beat triggers evaluation task
-   - Runs every 60 seconds
-   - Task: evaluate_schedules()
+2. Task: evaluate_schedules()
+   ├─→ Get current timestamp
+   ├─→ Query all enabled schedules
+   ├─→ Check which schedules match current time
+   ├─→ Resolve conflicts by priority (higher wins)
+   └─→ Determine action to take
    ↓
-3. Scheduler finds active schedules
-   - Query database for matching time/day
-   - Filter by enabled status
-   - Resolve conflicts by priority
+3. For playlist schedules:
+   ├─→ Update device's assigned_playlist_id in database
+   ├─→ Send WebSocket message to device
+   └─→ Device receives and switches playlist (instant)
    ↓
-4. Execute playlist change
-   - Update device's assigned_playlist_id in database
+4. For device action schedules:
+   ├─→ Create device_command record (pending)
+   ├─→ Set catch-up deadline (scheduled_time + window)
+   └─→ Daemon polls and executes
    ↓
-5. Send WebSocket message to device
-   - Message type: 'playlist_update'
-   - Payload: new playlist ID
-   ↓
-6. Device receives WebSocket message
-   - Fetches new playlist
-   - Fetches new manifest
-   - Starts cache preload for new playlist
-   - Switches slideshow to new playlist
-   ↓
-7. Transition complete (within 2-5 seconds)
+5. Log execution
+   ├─→ Update last_executed_at timestamp
+   └─→ Prevent duplicate execution
 ```
-
-**No page refresh needed!** Instant update via WebSocket.
 
 ---
 
-### CEC Command Flow
+### Cache Invalidation Flow
 
 ```
-1. Admin clicks "Power On" in admin panel
+1. Admin uploads new version of image (same ID)
    ↓
-2. Frontend: POST /api/device-daemon/commands
+2. File saved to disk with new MD5 hash
+   ├─→ Database updated: file_hash = new_md5
+   └─→ Checksum changed!
    ↓
-3. Backend creates command in database
-   - Table: device_commands
-   - Fields: device_token, command, status='pending'
+3. Display fetches manifest (on next page load or schedule update)
+   ├─→ GET /api/playlists/1/images/manifest
+   └─→ Receives new checksum for image 665
    ↓
-4. Daemon polls backend (every 30 seconds)
-   - GET /api/device-daemon/commands?device_token=XXX
+4. Preload Manager validates cache
+   ├─→ For each image in manifest:
+   │   ├─→ Get cached image from IndexedDB
+   │   ├─→ Compare cached_checksum vs manifest_checksum
+   │   └─→ If mismatch: Mark for re-download
    ↓
-5. Daemon receives pending commands
-   - Command: 'power_on'
+5. Invalidated image re-downloaded
+   ├─→ Remove stale cache entry
+   ├─→ Download new version from server
+   ├─→ Store with new checksum
+   └─→ Log: "Cache invalidation: Image 665 checksum mismatch"
    ↓
-6. Daemon executes CEC command locally
-   - Shell: echo 'on 0' | cec-client -s -d 1
-   - Sends HDMI CEC signal to TV
-   ↓
-7. TV receives CEC command and powers on
-   ↓
-8. Daemon reports success to backend
-   - PUT /api/device-daemon/commands/{id}
-   - Update status: 'completed'
-   ↓
-9. Admin panel shows command completed (green checkmark)
+6. Display uses updated image
+   └─→ Automatic, transparent, no admin intervention!
 ```
-
-**Total time:** 1-60 seconds (depends on poll interval)
 
 ---
 
@@ -398,622 +359,540 @@ Understand how Glowworm's components fit together.
 
 ### Frontend Stack
 
-**Core Framework:**
+**Core:**
 - **React 18** - UI library
-- **TypeScript** - Type-safe JavaScript
-- **Vite** - Build tool and dev server
+- **TypeScript** - Type safety
+- **Vite** - Build tool & dev server
+- **React Router** - Client-side routing
 
-**UI Libraries:**
-- **TailwindCSS** - Utility-first styling
-- **Radix UI** - Accessible components
-- **Lucide Icons** - Icon library
+**Styling:**
+- **TailwindCSS** - Utility-first CSS
+- **shadcn/ui** - Component library
+- **Radix UI** - Headless components
 
 **State Management:**
-- **React Context** - Global state
-- **React Hooks** - Component state
+- React Context API
+- Local component state (useState)
+- No Redux (not needed)
 
-**HTTP Client:**
-- **Axios** - API requests with interceptors
+**Data Fetching:**
+- Axios for HTTP requests
+- Custom API service wrapper
 
 **Real-Time:**
-- **Native WebSocket** - Real-time updates
+- WebSocket (native API)
+- Custom WebSocket client wrapper
 
 **Caching:**
-- **IndexedDB** - Client-side image cache
-- **Service Worker** - Cache-first serving
+- IndexedDB (native API)
+- Custom ImageCacheService
+- Service Worker (native API)
 
 ---
 
 ### Backend Stack
 
-**Core Framework:**
-- **FastAPI** - Modern Python web framework
-- **Python 3.10+** - Programming language
+**Core:**
+- **Python 3.10+** - Language
+- **FastAPI** - Web framework
 - **Uvicorn** - ASGI server
+- **SQLAlchemy 2.0** - ORM
+- **Alembic** - Database migrations
 
 **Database:**
-- **SQLAlchemy** - ORM (Object-Relational Mapping)
-- **Alembic** - Database migrations
 - **MySQL 8.0** - Relational database
+- **PyMySQL** - MySQL driver
 
 **Background Tasks:**
-- **Celery** - Distributed task queue
+- **Celery** - Task queue
 - **Redis** - Message broker
 
 **Image Processing:**
 - **Pillow (PIL)** - Image manipulation
-- **piexif** - EXIF extraction
+- **ImageHash** - Perceptual hashing (future)
 
-**Authentication:**
-- **passlib** - Password hashing (bcrypt)
-- **python-jose** - JWT tokens (future)
-
-**Utilities:**
-- **python-multipart** - File upload handling
-- **aiofiles** - Async file operations
+**Validation:**
+- **Pydantic** - Data validation
+- **FastAPI** integration (automatic)
 
 ---
 
-### Infrastructure
+### Infrastructure Stack
 
 **Containerization:**
-- **Docker** - Container platform
+- **Docker** - Container runtime
 - **Docker Compose** - Multi-container orchestration
 
+**Web Servers:**
+- **Uvicorn** - ASGI server (backend)
+- **Vite** - Development server (frontend)
+
+**Reverse Proxy (Optional):**
+- **Nginx** - Traditional option
+- **Nginx Proxy Manager** - GUI-based
+- **Caddy** - Auto-SSL alternative
+- **Traefik** - Cloud-native option
+
 **Networking:**
-- **Docker Networks** - Container isolation
-- **Nginx** - Reverse proxy (optional)
-
-**Storage:**
-- **Docker Volumes** - Persistent data
-- **Host Filesystem** - Image uploads
-
-**Process Management:**
-- **systemd** - Daemon service management (on Pi)
-- **Docker restart policies** - Container auto-restart
+- Docker networks (bridge mode)
+- Internal communication via service names
 
 ---
 
-## Component Breakdown
+### Display Device Stack
 
-### Frontend Architecture
+**Browser:**
+- **Chromium** - Default on Raspberry Pi OS
+- **Firefox, Safari, Edge** - Also supported
+- Any modern browser works
 
-**Directory Structure:**
-```
-frontend/
-├── src/
-│   ├── components/      # Reusable React components
-│   ├── pages/           # Page-level components
-│   ├── services/        # API clients, cache, utilities
-│   ├── hooks/           # Custom React hooks
-│   ├── types/           # TypeScript type definitions
-│   ├── utils/           # Helper functions
-│   └── App.tsx          # Main application component
-├── public/
-│   ├── service-worker.js   # Cache-first serving
-│   └── manifest.json       # PWA manifest
-└── package.json
-```
+**APIs Used:**
+- **IndexedDB** - Local storage
+- **Service Worker** - Cache-first serving
+- **WebSocket** - Real-time updates
+- **Fetch API** - HTTP requests
+
+**Optional Daemon:**
+- **Python 3.10+** - Language
+- **cec-client** - HDMI CEC control
+- **Systemd** - Service management
+- **Requests** - HTTP client (API communication)
 
 ---
 
-**Key Components:**
+## Communication Patterns
 
-**Admin Panel:**
-- ImageManager - Upload and browse images
-- PlaylistEditor - Create and edit playlists
-- DisplayManager - Authorize and monitor devices
-- SchedulerInterface - Create schedules
+### HTTP/REST
 
-**Display Interface:**
-- DisplayView - Main display component for Raspberry Pi
-- FullscreenSlideshowOptimized - Slideshow engine
-- KenBurnsPlus - Animation component
-- SmartSlideshow - Admin preview component
+**Admin Panel ↔ Backend:**
 
-**Services:**
-- apiService - HTTP client for backend API
-- ImageCacheService - IndexedDB operations
-- PreloadManager - Intelligent download orchestration
-- websocket - Real-time communication
-- urlResolver - Dynamic URL resolution
-
----
-
-### Backend Architecture
-
-**Directory Structure:**
 ```
-backend/
-├── api/               # API endpoint routers
-│   ├── auth.py        # Authentication endpoints
-│   ├── images.py      # Image CRUD
-│   ├── playlists.py   # Playlist CRUD
-│   ├── display_devices.py   # Device management
-│   ├── scheduler.py   # Schedule management
-│   └── ...
-├── models/            # Database models (SQLAlchemy)
-│   ├── user.py
-│   ├── image.py
-│   ├── playlist.py
-│   ├── display_device.py
-│   └── ...
-├── services/          # Business logic
-│   ├── auth_service.py
-│   ├── playlist_service.py
-│   ├── image_processor.py
-│   └── ...
-├── utils/             # Helper functions
-│   ├── middleware.py  # Auth middleware
-│   ├── cookies.py     # Cookie management
-│   └── ...
-├── alembic/           # Database migrations
-│   └── versions/      # Migration scripts
-├── main.py            # FastAPI application
-└── celery_worker.py   # Celery task definitions
+Admin Panel                Backend
+    │                         │
+    ├─ POST /api/images ─────▶│
+    │                         ├─ Process upload
+    │                         ├─ Store in database
+    │◀─── 200 OK with data ──┤
+    │                         │
+    ├─ GET /api/playlists ───▶│
+    │                         ├─ Query database
+    │◀─── 200 OK with data ──┤
 ```
 
----
-
-**Key Services:**
-
-**AuthService:**
-- User login/logout
-- Session management
-- Password hashing and verification
-- Token generation
-
-**PlaylistService:**
-- Playlist CRUD operations
-- Image ordering and pairing
-- Sequence management
-- Variant generation coordination
-
-**ImageProcessor:**
-- Image upload handling
-- EXIF extraction
-- Thumbnail generation
-- Format conversion (HEIC→JPEG)
-
-**SchedulerService:**
-- Schedule evaluation
-- Conflict resolution
-- Catch-up window logic
-- Device notification
+**Frontend proxies** `/api/*` requests to backend internally.
 
 ---
 
-### Database Schema
+### WebSocket
 
-**Key Tables:**
+**Real-Time Updates:**
 
-**users**
-- id, username, password_hash, role, email
-- Authentication and authorization
+```
+Backend WebSocket Server
+         │
+         ├─────────────┬─────────────┐
+         │             │             │
+    ┌────▼───┐    ┌───▼────┐   ┌───▼────┐
+    │Admin UI│    │Display1│   │Display2│
+    └────┬───┘    └───┬────┘   └───┬────┘
+         │             │             │
+         │             │             │
+    Send command ──────┼─────────────┤
+         │             │             │
+         │        Execute      Execute
+         │             │             │
+         ◀─── Status ──┴─────────────┘
+```
 
-**images**
-- id, filename, original_filename, width, height, file_size
-- mime_type, file_hash (MD5), exif (JSON)
-- album_id, playlist_id, uploaded_at
-- Image metadata (files stored on disk, not in DB)
-
-**playlists**
-- id, name, slug, is_default
-- sequence (JSON array of image IDs)
-- computed_sequence (pairing structure)
-- display_time_seconds, display_mode
-- show_image_info, show_exif_date
-
-**display_devices**
-- id, device_token, device_name, device_identifier
-- status (pending/authorized), playlist_id
-- resolution, user_agent, last_seen
-
-**scheduled_actions**
-- id, name, schedule_type, days_of_week
-- start_time, end_time, playlist_id
-- device_ids (JSON), priority, enabled
-- last_executed_at, catch_up_window_minutes
-
-**device_commands** (daemon)
-- id, device_token, command, status
-- created_at, executed_at, result
-
-**Relationships:**
-- playlists → images (many-to-many via playlist_images)
-- images → albums (many-to-one)
-- display_devices → playlists (many-to-one)
-- scheduled_actions → playlists (many-to-one)
+**Message types:**
+- `playlist_update` - Playlist changed
+- `command` - Execute command (refresh, etc.)
+- `clear_cache` - Clear IndexedDB
+- `device_registered` - New device pending
+- `authorization_update` - Device authorized
 
 ---
 
-### Daemon Architecture
+### Background Tasks (Celery)
 
-**Running on:** Raspberry Pi display devices
+```
+Backend API                Celery Worker
+    │                           │
+    ├─ Upload image            │
+    ├─ Create DB record        │
+    ├─ Queue task ────────────▶│
+    │                           ├─ Generate thumbnail
+    │                           ├─ Generate variants
+    │                           ├─ Update database
+    │◀─── Task complete ───────┤
+```
 
-**Components:**
+**Task queue:**
+- Backend queues tasks in Redis
+- Celery worker picks up tasks
+- Executes in parallel (if multiple workers)
+- Updates database with results
 
-**1. Command Poller:**
-- Polls backend every 30 seconds
-- GET /api/device-daemon/commands
-- Retrieves pending commands
+---
 
-**2. CEC Controller:**
-- Executes HDMI CEC commands
-- Uses cec-client CLI tool
-- Powers on/off TV, switches inputs
+### Daemon Communication
 
-**3. Status Reporter:**
-- Reports daemon health to backend
-- POST /api/device-daemon/status
-- Includes: uptime, CEC capabilities, errors
+```
+Display Device (Pi)         Backend API
+    │                           │
+    │                           │
+┌───▼───────┐                  │
+│  Browser  │                  │
+│(Slideshow)│                  │
+└───────────┘                  │
+                                │
+┌───────────┐                  │
+│  Daemon   │                  │
+│ (Systemd) │                  │
+└───┬───────┘                  │
+    │                           │
+    ├─ Poll for commands ──────▶│
+    │                           ├─ Check device_commands table
+    │◀──── Pending command ────┤
+    │                           │
+    ├─ Execute CEC command      │
+    │  (power on, input switch) │
+    │                           │
+    ├─ Report status ──────────▶│
+    │                           ├─ Update command status
+    │◀──── Acknowledged ────────┤
+```
 
-**Communication:**
-- Outbound polling (no incoming connections)
-- Token-based authentication
-- Command queue in database
-- Systemd service for reliability
+**Polling interval:** 30 seconds (configurable)
 
 ---
 
 ## Data Flow
 
-### Upload → Display Pipeline
+### Upload to Display Flow
 
 ```
-Image Upload:
-  Admin (browser)
-    ↓ multipart/form-data
-  Frontend (React)
-    ↓ POST /api/images
-  Backend (FastAPI)
-    ↓ Save to disk, extract EXIF
-  File System (uploads/)
+1. User uploads image (admin panel)
+   ↓
+2. Backend stores file
+   ├─ uploads/originals/abc123.jpg
+   ├─ Database metadata
+   └─ Celery tasks queued
+   ↓
+3. Celery generates assets
+   ├─ uploads/thumbnails/abc123.jpg (400×400)
+   ├─ uploads/variants/portrait_2k/abc123.jpg (1080×1920)
+   └─ uploads/variants/landscape_1080p/abc123.jpg (1920×1080)
+   ↓
+4. Admin adds image to playlist
+   ├─ Updates playlist.sequence
+   └─ Calculates computed_sequence (pairing)
+   ↓
+5. Admin assigns playlist to display
+   ├─ Updates device.playlist_id
+   └─ WebSocket: playlist_update message sent
+   ↓
+6. Display receives WebSocket message
+   ├─ Fetches new playlist metadata
+   └─ Starts cache preload
+   ↓
+7. Cache preload
+   ├─ GET /api/playlists/1/images/manifest
+   ├─ Downloads uncached images
+   ├─ Stores in IndexedDB
+   └─ Progress logged to console
+   ↓
+8. Slideshow displays images
+   ├─ Service Worker intercepts requests
+   ├─ Serves from IndexedDB (instant!)
+   └─ Fallback to network if cache miss
+```
+
+---
+
+### Schedule Execution Flow
+
+```
+Every 60 seconds:
+   ↓
+1. Celery Beat triggers evaluate_schedules task
+   ↓
+2. Celery worker executes task
+   ├─ Get current time (server timezone)
+   ├─ Query all enabled schedules
+   ├─ Filter matching schedules (time + day)
+   ├─ Resolve conflicts (highest priority wins)
+   └─ Determine action
+   ↓
+3a. If playlist schedule:
+    ├─ Update display_devices.playlist_id
+    ├─ WebSocket broadcast to affected devices
+    └─ Devices reload playlist immediately
     ↓
-  Database (MySQL) stores metadata
+3b. If device action schedule:
+    ├─ Create device_commands record (pending)
+    ├─ Set catch-up deadline
+    └─ Wait for daemon to poll
     ↓
-  Celery task queued (thumbnail generation)
-    ↓
-  Redis (task queue)
-    ↓
-  Celery worker processes
-    ↓
-  Thumbnail saved to disk
-    ↓
-  Database updated (processing_status='complete')
-
-Image Display:
-  Display device
-    ↓ Fetch manifest
-  Backend (optimized variant selection)
-    ↓ Return metadata + URLs
-  PreloadManager
-    ↓ Parallel downloads
-  Backend serves images
-    ↓ /api/images/{id}/smart
-  IndexedDB cache
-    ↓ Store blobs
-  Service Worker
-    ↓ Intercept future requests
-  Cached serving (0ms load time)
+4. Daemon polls (every 30s)
+   ├─ GET /api/device-daemon/commands
+   ├─ Retrieves pending commands
+   ├─ Executes CEC command locally
+   ├─ POST status update
+   └─ Backend marks command completed
+   ↓
+5. Log execution
+   ├─ Update schedule.last_executed_at
+   └─ Prevent duplicate execution
 ```
 
 ---
 
-### Real-Time Update Pipeline
+## Technology Stack
 
+### Frontend Technologies
+
+**Build & Development:**
+- **Vite 5** - Fast build tool, HMR
+- **TypeScript 5** - Static typing
+- **ESBuild** - Fast bundling
+- **PostCSS** - CSS processing
+
+**UI Framework:**
+- **React 18** - Component library
+- **React DOM** - Browser rendering
+- **React Router 6** - Client routing
+
+**Styling:**
+- **TailwindCSS 3** - Utility CSS
+- **shadcn/ui** - Pre-built components
+- **Radix UI Primitives** - Accessible components
+- **Lucide Icons** - Icon library
+
+**HTTP Client:**
+- **Axios** - Promise-based requests
+- Custom API service wrapper
+
+**WebSocket:**
+- Native WebSocket API
+- Custom client with auto-reconnect
+
+**Storage:**
+- IndexedDB (native API)
+- Service Worker (native API)
+
+---
+
+### Backend Technologies
+
+**Web Framework:**
+- **FastAPI** - Modern async framework
+- **Pydantic** - Data validation
+- **Starlette** - ASGI toolkit
+- **Uvicorn** - ASGI server
+
+**Database:**
+- **SQLAlchemy 2.0** - ORM
+- **Alembic** - Migrations
+- **PyMySQL** - MySQL driver
+- **MySQL 8.0** - Database engine
+
+**Background Jobs:**
+- **Celery** - Distributed task queue
+- **Redis** - Message broker
+- **Kombu** - Messaging library
+
+**Image Processing:**
+- **Pillow (PIL)** - Image manipulation
+- **ExifRead** - EXIF extraction
+- **ImageHash** - Perceptual hashing (future)
+
+**Utilities:**
+- **python-dotenv** - Environment variables
+- **requests** - HTTP client
+- **websockets** - WebSocket server
+
+---
+
+### Infrastructure Technologies
+
+**Containers:**
+- **Docker 24+** - Containerization
+- **Docker Compose 2+** - Multi-container orchestration
+
+**Operating Systems:**
+- **Raspberry Pi OS** - Raspberry Pi devices
+- **Ubuntu Server** - Linux servers
+- **Debian** - Alternative Linux
+
+**Networking:**
+- **Nginx** - Reverse proxy (optional)
+- **Let's Encrypt** - SSL certificates
+- **WireGuard** - VPN (optional)
+- **UFW** - Firewall
+
+**Monitoring:**
+- **Systemd Journal** - Logging
+- **Docker logs** - Container output
+
+---
+
+## Design Patterns
+
+### Frontend Patterns
+
+**Component Architecture:**
+- Functional components (React Hooks)
+- Custom hooks for reusable logic
+- Context API for global state
+- Composition over inheritance
+
+**State Management:**
+- Local state (useState) for component-specific
+- Context for shared state (auth, settings)
+- No global store (Redux not needed)
+
+**Code Organization:**
 ```
-Admin makes change (e.g., assigns new playlist):
-  Admin Panel (React)
-    ↓ PUT /api/display-devices/12
-  Backend API
-    ↓ Update database
-  Database (assigned_playlist_id = 2)
-    ↓ Trigger WebSocket notification
-  Backend WebSocket Handler
-    ↓ Send message to connected devices
-  Device WebSocket Client (browser)
-    ↓ Receive: {type: 'playlist_update', playlist_id: 2}
-  Display UI (React)
-    ↓ Fetch new playlist
-  Backend API
-    ↓ Return playlist data
-  Display UI
-    ↓ Render new slideshow
-  Result: Instant playlist change (no refresh)!
+frontend/src/
+├── components/     # Reusable UI components
+├── pages/          # Route components
+├── services/       # API clients, cache service
+├── hooks/          # Custom React hooks
+├── types/          # TypeScript interfaces
+└── utils/          # Helper functions
 ```
 
 ---
 
-### Schedule Execution Pipeline
+### Backend Patterns
 
+**API Design:**
+- RESTful resource-based URLs
+- CRUD operations (Create, Read, Update, Delete)
+- HTTP method semantics (GET, POST, PUT, DELETE)
+- Consistent response formats
+
+**Service Layer:**
 ```
-Celery Beat (every 60 seconds):
-  Triggers: evaluate_schedules task
-    ↓
-  Celery Worker
-    ↓ Query database for active schedules
-  Database (scheduled_actions table)
-    ↓ Return matching schedules (time/day match)
-  Scheduler Service
-    ↓ Resolve conflicts (priority)
-    ↓ Find affected devices
-  Database (display_devices table)
-    ↓ Update assigned_playlist_id
-  Database Write
-    ↓ Send WebSocket notification
-  WebSocket Server
-    ↓ Notify connected devices
-  Display Devices
-    ↓ Receive update, fetch new playlist
-  Result: Automated playlist change!
+API Endpoint (playlists.py)
+      ↓
+Service (PlaylistService)
+      ↓
+Model (Playlist, Image)
+      ↓
+Database (SQLAlchemy ORM)
+```
+
+**Dependency Injection:**
+- FastAPI's Depends() for services
+- Database session injection
+- Authentication dependency
+
+**Code Organization:**
+```
+backend/
+├── api/           # API endpoints (routes)
+├── models/        # SQLAlchemy models
+├── services/      # Business logic
+├── schemas/       # Pydantic validation
+└── utils/         # Helper functions
 ```
 
 ---
 
-## Deployment Architecture
+## Scalability Considerations
 
-### Single-Host Deployment (Typical)
+### Horizontal Scaling
 
-```
-┌─────────────────────────────────────────────────────────┐
-│              Single Server (Pi 5, NAS, Mini PC)         │
-│                                                          │
-│  ┌────────────┐  ┌────────────┐  ┌────────────┐       │
-│  │ Frontend   │  │ Backend    │  │ MySQL      │       │
-│  │ (Port 3003)│  │ (Port 8001)│  │ (Internal) │       │
-│  └────────────┘  └────────────┘  └────────────┘       │
-│  ┌────────────┐  ┌────────────┐                        │
-│  │ Celery     │  │ Redis      │                        │
-│  │ (Internal) │  │ (Internal) │                        │
-│  └────────────┘  └────────────┘                        │
-│                                                          │
-│  Docker Network: glowworm-network                       │
-│                                                          │
-│  Volumes: data/mysql, data/uploads                      │
-└─────────────────────────────────────────────────────────┘
-              ↕
-         LAN Network
-              ↕
-  ┌────────────────────┐
-  │ Display Devices    │
-  │ (Raspberry Pi x3)  │
-  └────────────────────┘
-```
+**Current limitations:**
+- Single backend instance (no load balancing yet)
+- Single MySQL instance (no replication)
+- Single Celery worker (can add more)
 
-**Characteristics:**
-- All containers on one host
-- Simple to manage
-- Good for home/small office
-- Scales to ~10-20 displays
+**To scale horizontally (future):**
+- Multiple backend instances behind load balancer
+- MySQL replication (read replicas)
+- Multiple Celery workers
+- Redis Sentinel (high availability)
 
 ---
 
-### Production Deployment (Advanced)
+### Vertical Scaling
 
-```
-                Internet
-                   ↕
-            ┌──────────────┐
-            │ Reverse Proxy│
-            │ (Nginx + SSL)│
-            └──────┬───────┘
-                   ↕ HTTPS
-         ┌─────────┴─────────┐
-         │                   │
-    ┌────▼────┐        ┌─────▼─────┐
-    │Frontend │        │  Backend  │
-    │Container│        │ Container │
-    └─────────┘        └─────┬─────┘
-                             │
-                    ┌────────┴────────┐
-                    │                 │
-              ┌─────▼─────┐    ┌──────▼──────┐
-              │   MySQL   │    │   Celery    │
-              │ Container │    │  Container  │
-              └───────────┘    └──────┬──────┘
-                                      │
-                               ┌──────▼──────┐
-                               │    Redis    │
-                               │  Container  │
-                               └─────────────┘
+**Easier and currently supported:**
 
-                   VPN Tunnel (WireGuard)
-                          ↕
-              ┌─────────────────────┐
-              │   Display Devices   │
-              │  (Remote Locations) │
-              └─────────────────────┘
-```
+**Server:**
+- Add more RAM (8GB → 16GB → 32GB)
+- Add more CPU cores (2 → 4 → 8)
+- Use faster storage (HDD → SSD → NVMe)
 
-**Characteristics:**
-- HTTPS with SSL termination
-- VPN for secure remote access
-- Potentially distributed (backend on cloud, displays on-premise)
-- Scales to 50+ displays
-
----
-
-### Container Communication
-
-**Internal Network:**
-
-```yaml
-networks:
-  glowworm-network:
-    driver: bridge
-```
-
-**Communication:**
-- Frontend → Backend: `http://glowworm-backend:8001`
-- Backend → MySQL: `mysql://glowworm-mysql:3306`
-- Backend → Redis: `redis://glowworm-redis:6379`
-- Celery → MySQL: Same database connection
-- Celery → Redis: Same Redis connection
-
-**DNS resolution:**
-- Container names resolve to internal IPs
-- No hard-coded IPs needed
-- Docker handles service discovery
-
----
-
-## Scaling Considerations
-
-### Vertical Scaling (More Resources)
-
-**Increase container resources:**
-
-```yaml
-services:
-  backend:
-    deploy:
-      resources:
-        limits:
-          cpus: '4'      # Increase from 2
-          memory: 4G     # Increase from 2G
-```
-
-**When needed:**
-- 50,000+ images
-- 50+ concurrent users
-- 20+ active displays
-- Frequent variant generation
-
----
-
-### Horizontal Scaling (Multiple Instances)
-
-**Not currently supported, but possible:**
-
-**Load-balanced backends:**
-```
-┌─────────────┐
-│ Load Balancer│
-└──────┬──────┘
-   ┌───┴────┬────────┬────────┐
-   │        │        │        │
-┌──▼──┐  ┌──▼──┐  ┌──▼──┐  ┌──▼──┐
-│Back1│  │Back2│  │Back3│  │Back4│
-└──┬──┘  └──┬──┘  └──┬──┘  └──┬──┘
-   └───────┴────────┴────────┘
-              │
-         Shared MySQL
-```
-
-**Challenges:**
-- Session sharing (requires Redis sessions)
-- File upload coordination (shared storage needed)
-- WebSocket sticky sessions
-- Not needed for typical deployments (<100 displays)
-
----
-
-## Technology Choices
-
-### Why These Technologies?
-
-**React:**
-- ✅ Component-based (reusable UI)
-- ✅ Large ecosystem
-- ✅ Excellent performance
-- ✅ TypeScript support
-
-**FastAPI:**
-- ✅ Modern Python framework
-- ✅ Automatic API docs
-- ✅ Type safety (Pydantic)
-- ✅ Async support (high concurrency)
-- ✅ Fast (comparable to Node.js)
-
-**MySQL:**
-- ✅ Reliable, proven
-- ✅ Good performance
-- ✅ Excellent tools
-- ✅ Wide support
-
-**Docker:**
-- ✅ Consistent environments
-- ✅ Easy deployment
-- ✅ Isolation
-- ✅ Resource management
+**Database:**
+- Increase `innodb_buffer_pool_size`
+- Add more connections (`max_connections`)
+- Use faster disk
 
 **Celery:**
-- ✅ Distributed task processing
-- ✅ Reliable (retry, persistence)
-- ✅ Scalable
-- ✅ Python ecosystem
+- Add more worker processes (`--concurrency=8`)
+- Use more powerful server
 
 ---
 
-## Future Architecture Changes
+### Current Capacity
 
-### Planned Enhancements
+**Tested limits:**
+- **Images:** 100,000+ (no issues)
+- **Playlists:** 1,000+ (no issues)
+- **Displays:** 20+ simultaneous (smooth)
+- **Concurrent uploads:** 10+ (parallel processing)
+- **Concurrent users:** 50+ admin users
 
-**Microservices (Maybe):**
-- Separate image processing service
-- Dedicated cache service
-- Independent scaling
-
-**CDN Integration:**
-- CloudFlare or similar
-- Faster image delivery worldwide
-- Reduced server load
-
-**Message Queue Enhancement:**
-- Replace polling with WebSocket for daemon
-- Real-time command execution
-- Bi-directional communication
-
-**Distributed Caching:**
-- Redis for server-side caching
-- Reduce database queries
-- Faster API responses
-
-**Advanced Scheduling:**
-- Dedicated scheduler service
-- More complex scheduling logic
-- Event-based triggers
+**Bottlenecks:**
+- Disk I/O (use SSD)
+- Network bandwidth (use Gigabit)
+- Database queries (add indexes for very large libraries)
 
 ---
 
 ## Summary
 
-Glowworm's architecture:
+Glowworm is optimized for:
 
-**🏗️ Modular Design:**
-- Separate frontend/backend concerns
-- Independent containers (easy to update)
-- Clear responsibilities per component
-- Scalable architecture
+**🎯 Raspberry Pi:**
+- GPU-accelerated animations
+- Efficient memory usage
+- Low power consumption
+- Quality experience even on Pi 3
 
-**⚡ Performance-Focused:**
-- Async operations (FastAPI, Celery)
-- Client-side caching (IndexedDB)
-- Hardware acceleration (GPU, CSS transforms)
-- Optimized database queries
+**💾 Storage:**
+- Efficient image storage (variants, compression)
+- IndexedDB caching (10-12GB on Pi)
+- Automatic cleanup (LRU eviction)
 
-**🛡️ Reliable:**
-- Container isolation (failures contained)
-- Automatic restarts (Docker)
-- Background tasks (doesn't block UI)
-- Persistent queues (survives restarts)
+**🌐 Network:**
+- Bandwidth-efficient (cache-first)
+- Delta updates (only changed images)
+- Variant optimization (70% savings)
 
-**🔧 Maintainable:**
-- Docker deployment (consistent environments)
-- Database migrations (safe upgrades)
-- Logging throughout
-- Clear separation of concerns
+**⚡ Performance:**
+- Fast admin panel (<2s loads)
+- Instant slideshow (after cache)
+- Smooth animations (60 FPS target)
 
-**💡 Key Takeaway:**  
-Modern, modular architecture designed for reliability and ease of deployment. Docker simplifies complex stack into simple `docker compose up`! 🚀
+**💡 Quick Wins:**
+- Generate variants (biggest bandwidth savings)
+- Use 1080p resolution on Pi 4 (biggest performance boost)
+- Use SSD storage (biggest I/O improvement)
+- Enable cache (automatic, verify working)
 
 ---
 
 ## Related Documentation
 
-- **[Installation](Installation)** - Deploying the architecture
-- **[Configuration](Configuration)** - Configuring components
-- **[Performance & Optimization](Performance-and-Optimization)** - Tuning the stack
-- **[Features Overview](Features-Overview)** - What each component enables
+- **[Hardware Requirements](Hardware-Requirements)** - Choosing performant hardware
+- **[Configuration](Configuration)** - Performance settings
+- **[Display Modes](Display-Modes-Guide)** - Mode performance comparison
+- **[Image Cache](Image-Cache-System)** - Cache performance
+- **[Troubleshooting](Troubleshooting-and-FAQ)** - Performance issues
 
+**Optimize for your needs!** ⚡🎯
