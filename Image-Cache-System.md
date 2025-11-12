@@ -224,7 +224,7 @@ fetch('/api/images/665/smart?device_token=9P9P')
 
 Ensuring displays always show the latest images.
 
-### 1. Automatic (Checksum-Based) ✨
+### 1. Automatic (Checksum-Based)
 
 **How It Works:**
 
@@ -271,7 +271,7 @@ Store with new checksum → Use updated image ✅
 
 ---
 
-### 2. Manual (WebSocket) 🎛️
+### 2. Manual (WebSocket)
 
 **Admin-triggered cache clearing:**
 
@@ -310,7 +310,7 @@ adminWebSocketClient.send({
 
 ---
 
-### 3. TTL-Based (Time Expiration) ⏰
+### 3. TTL-Based (Time Expiration)
 
 **Optional expiration timestamps:**
 

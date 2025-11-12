@@ -22,7 +22,7 @@ Before starting, make sure you have:
 
 ---
 
-## 🚀 Three-Step Setup
+## Three-Step Setup
 
 ### **Step 1: Run the Quick Start Script**
 
@@ -97,7 +97,7 @@ http://YOUR_SERVER_IP:3003
 
 ---
 
-## 🎉 Success! Now What?
+## Success! Now What?
 
 Your slideshow should now be running! Here's what you can do next:
 
@@ -120,7 +120,7 @@ Your slideshow should now be running! Here's what you can do next:
 
 ---
 
-## 🔧 Quick Troubleshooting
+## Quick Troubleshooting
 
 ### **"I can't access http://localhost:3003"**
 
@@ -157,7 +157,7 @@ Your slideshow should now be running! Here's what you can do next:
 
 ---
 
-## 🆘 Need More Help?
+## Need More Help?
 
 - **[Troubleshooting & FAQ](Troubleshooting-and-FAQ)** - Comprehensive problem solving
 - **[Installation Guide](Installation)** - Detailed setup instructions
@@ -165,7 +165,7 @@ Your slideshow should now be running! Here's what you can do next:
 
 ---
 
-## 📋 What Just Happened?
+## What Just Happened?
 
 Behind the scenes, the quick-start script:
 
@@ -182,7 +182,7 @@ Behind the scenes, the quick-start script:
 
 ---
 
-## 💡 Tips for Best Results
+## Tips for Best Results
 
 **Image Quality:**
 - Upload high-resolution photos (1080p minimum recommended)
@@ -206,7 +206,7 @@ Behind the scenes, the quick-start script:
 
 ---
 
-## 🎬 Next: Learn the Interface
+## Next: Learn the Interface
 
 Now that Glowworm is running, check out the **[User Guide](User-Guide)** to learn how to:
 - Navigate the admin panel

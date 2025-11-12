@@ -24,7 +24,6 @@ Access the admin panel at: `http://YOUR_SERVER_IP:3003`
 **Dashboard** 📊
 - Quick overview of system status
 - Recent activity
-- Shortcuts to common tasks
 
 **Images** 📸
 - Upload and manage your photo library

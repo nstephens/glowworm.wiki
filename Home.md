@@ -1,4 +1,4 @@
-# Welcome to Glowworm! 🐛
+# Welcome to Glowworm
 
 > **Transform any display into a stunning digital photo frame**
 
@@ -6,7 +6,7 @@ Glowworm is a modern, web-based digital photo display system designed to turn Ra
 
 ---
 
-## 🎯 Why Glowworm?
+## Why Glowworm?
 
 **Built for Real-World Reliability**
 - 99.9%+ image load success rate with intelligent caching
@@ -40,7 +40,7 @@ Glowworm is a modern, web-based digital photo display system designed to turn Ra
 
 ---
 
-## 🚀 Quick Links
+## Quick Links
 
 - **[Quick Start Guide](Quick-Start-Guide)** - Get running in 15 minutes
 - **[Installation Guide](Installation)** - Detailed setup instructions
@@ -50,44 +50,44 @@ Glowworm is a modern, web-based digital photo display system designed to turn Ra
 
 ---
 
-## ✨ Key Features
+## Key Features
 
-### 📸 **Image Management**
+### Image Management
 - Upload photos via drag-and-drop web interface
 - Automatic duplicate detection using MD5 hashing
 - EXIF data extraction (date, camera, location)
 - Support for JPEG, PNG, HEIC, MPO, GIF, WebP, AVIF
 - Album organization with bulk operations
 
-### 🎬 **Smart Playlists**
+### Smart Playlists
 - Create custom playlists with drag-and-drop ordering
 - Auto-sort by EXIF date or custom sequence
 - Resolution-specific optimization (1080p, 2K, 4K variants)
 - Per-playlist display modes and timing
 - Intelligent landscape image pairing
 
-### 🖥️ **Display Device Management**
+### Display Device Management
 - Simple 4-character code registration
 - Remote browser refresh and cache clearing
 - Automatic resolution detection
 - Individual playlist assignment per device
 - Real-time connection status monitoring
 
-### ⏰ **Automated Scheduling**
+### Automated Scheduling
 - Schedule which playlists play at specific times
 - Recurring schedules (daily, weekly patterns)
 - Specific date schedules (holidays, events)
 - Priority-based conflict resolution
 - Persistent execution with catch-up (handles server downtime)
 
-### 💾 **Image Cache System** _(New!)_
+### Image Cache System _(New!)_
 - Client-side IndexedDB caching for reliability
 - Instant image loading after first cache (0ms load time)
 - Automatic checksum-based cache invalidation
 - Manual cache clearing via WebSocket
 - Works offline once cached
 
-### 🎛️ **HDMI CEC Control** _(Optional)_
+### HDMI CEC Control _(Optional)_
 - Power displays on/off remotely
 - Switch HDMI inputs programmatically
 - Automated schedules (turn on Mon-Fri at 8 AM)
@@ -95,7 +95,7 @@ Glowworm is a modern, web-based digital photo display system designed to turn Ra
 
 ---
 
-## 📹 See It In Action
+## See It In Action
 
 [![Glowworm Display Demo](https://img.youtube.com/vi/REHHyqISQyo/0.jpg)](https://youtube.com/shorts/REHHyqISQyo)
 
@@ -103,7 +103,7 @@ Glowworm is a modern, web-based digital photo display system designed to turn Ra
 
 ---
 
-## 💻 System Requirements
+## System Requirements
 
 ### **Minimum Requirements:**
 - **Server/Backend:** Any Linux system with Docker (NAS, old PC, cloud VM)
@@ -123,7 +123,7 @@ Glowworm is a modern, web-based digital photo display system designed to turn Ra
 
 ---
 
-## 🛠️ Technology Stack
+## Technology Stack
 
 **Frontend:**
 - React + TypeScript + Vite
@@ -144,7 +144,7 @@ Glowworm is a modern, web-based digital photo display system designed to turn Ra
 
 ---
 
-## 📦 What's Included
+## What's Included
 
 **Web Admin Interface:**
 - Image upload and management
@@ -168,19 +168,19 @@ Glowworm is a modern, web-based digital photo display system designed to turn Ra
 
 ---
 
-## 🌟 Perfect For
+## Perfect For
 
-✅ **Home Users** - Turn old Pi into a beautiful family photo frame  
-✅ **Photographers** - Showcase your portfolio on displays  
-✅ **Artists** - Display your artwork in galleries or studios  
-✅ **Businesses** - Digital signage for lobby displays  
-✅ **Events** - Wedding photo displays, parties, memorials  
-✅ **Museums** - Rotating exhibit displays  
-✅ **Offices** - Team photo displays, company culture boards
+- **Home Users** - Turn old Pi into a beautiful family photo frame  
+- **Photographers** - Showcase your portfolio on displays  
+- **Artists** - Display your artwork in galleries or studios  
+- **Businesses** - Digital signage for lobby displays  
+- **Events** - Wedding photo displays, parties, memorials  
+- **Museums** - Rotating exhibit displays  
+- **Offices** - Team photo displays, company culture boards
 
 ---
 
-## 📖 Documentation
+## Documentation
 
 **Getting Started:**
 - [Quick Start Guide](Quick-Start-Guide) - 15-minute setup
@@ -203,7 +203,7 @@ Glowworm is a modern, web-based digital photo display system designed to turn Ra
 
 ---
 
-## 🔗 Links
+## Links
 
 - **GitHub Repository:** [nstephens/glowworm](https://github.com/nstephens/glowworm)
 - **Report Issues:** [GitHub Issues](https://github.com/nstephens/glowworm/issues)
@@ -211,13 +211,13 @@ Glowworm is a modern, web-based digital photo display system designed to turn Ra
 
 ---
 
-## 📜 License
+## License
 
 Glowworm is open-source software. Check the [LICENSE](https://github.com/nstephens/glowworm/blob/main/LICENSE) file for details.
 
 ---
 
-## 🙏 Acknowledgments
+## Acknowledgments
 
 Built with modern web technologies and designed for reliability, performance, and ease of use. Special thanks to the open-source community for the amazing tools that make this possible.
 
